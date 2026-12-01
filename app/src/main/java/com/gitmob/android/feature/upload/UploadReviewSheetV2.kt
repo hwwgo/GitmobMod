@@ -1,0 +1,467 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.gitmob.android.feature.upload
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gitmob.android.ui.theme.Coral
+import com.gitmob.android.ui.theme.GmColors
+import com.gitmob.android.ui.theme.Green
+import com.gitmob.android.ui.theme.Yellow
+
+private val DANGER = Color(0xFFD32F2F)
+
+/**
+ * 上传确认面板（覆盖 / 新增 / 未变化 / 缺失 / 超限）。
+ *
+ * - 新增与覆盖默认勾选，未变化默认不勾选
+ * - “与 zip 完全一致 / 上传前清空仓库”开关 → replaceAll
+ * - 只有点下最终确认（危险操作再确认一次）才会真的上传
+ */
+@Composable
+fun UploadReviewSheetV2(
+    plan: UploadPlan,
+    c: GmColors,
+    onConfirm: (selected: List<UploadEntry>, replaceAll: Boolean, message: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val checked = remember(plan) {
+        mutableStateMapOf<String, Boolean>().apply {
+            plan.entries.forEach { entry ->
+                val selectable = entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING
+                put(entry.repoPath, selectable && entry.defaultChecked)
+            }
+        }
+    }
+    var replaceAll by remember(plan) { mutableStateOf(false) }
+    var showDangerConfirm by remember { mutableStateOf(false) }
+    var message by remember(plan) { mutableStateOf(defaultCommitMessage(plan)) }
+
+    val ordered = remember(plan) {
+        plan.entries.sortedWith(
+            compareBy(
+                { statusOrder(it.status) },
+                { it.repoPath }
+            )
+        )
+    }
+    val selectable = plan.selectable
+    val selected = selectable.filter { checked[it.repoPath] == true }
+    val selectedExisting = selected.count {
+        it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED
+    }
+    val deleteCount = if (replaceAll) (plan.repoFileCount - selectedExisting).coerceAtLeast(0) else 0
+    val uncheckedExisting = if (replaceAll) {
+        plan.entries.count {
+            (it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED) &&
+                checked[it.repoPath] != true
+        }
+    } else 0
+    val allChecked = selectable.isNotEmpty() && selectable.all { checked[it.repoPath] == true }
+
+    fun applyReplaceAll(on: Boolean) {
+        replaceAll = on
+        plan.entries.forEach { entry ->
+            if (entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING) {
+                checked[entry.repoPath] = if (on) true else entry.defaultChecked
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = c.bgCard,
+        dragHandle = null,
+        sheetGesturesEnabled = false,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = true,
+            shouldDismissOnClickOutside = true,
+        ),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.94f),
+        ) {
+            // ── 头部 ──────────────────────────────────────────────────────
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CloudUpload, null, tint = Coral, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (plan.isZip) "确认导入 zip" else "确认上传文件",
+                        fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    buildString {
+                        append("新增 ${plan.newCount} · 覆盖 ${plan.modifiedCount} · 未变化 ${plan.unchangedCount}")
+                        if (plan.missingCount > 0) append(" · 缺失 ${plan.missingCount}")
+                        if (plan.tooLargeCount > 0) append(" · 超限 ${plan.tooLargeCount}")
+                    },
+                    fontSize = 11.sp, color = c.textSecondary,
+                )
+                plan.zip?.let { zip ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        buildString {
+                            append(zip.fileName)
+                            append(" · 命中 ${zip.matchPercent}%")
+                            if (zip.strippedLevels > 0 && zip.wrapper != null) {
+                                append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
+                            } else {
+                                append(" · 未剥离目录")
+                            }
+                            if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
+                        },
+                        fontSize = 10.sp, color = c.textTertiary,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    if (zip.lowConfidence) {
+                        Spacer(Modifier.height(6.dp))
+                        WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
+                    }
+                    if (zip.truncatedTree) {
+                        Spacer(Modifier.height(6.dp))
+                        WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val target = !allChecked
+                            selectable.forEach { checked[it.repoPath] = target }
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = allChecked,
+                        onCheckedChange = { v -> selectable.forEach { checked[it.repoPath] = v } },
+                        colors = CheckboxDefaults.colors(checkedColor = Coral),
+                    )
+                    Text("全选可上传文件", fontSize = 13.sp, color = c.textPrimary)
+                    Spacer(Modifier.weight(1f))
+                    val selectedBytesText = formatSize(selected.sumOf { it.sizeBytes })
+                    Text(
+                        "${selected.size}/${selectable.size} 个  $selectedBytesText",
+                        fontSize = 10.sp, color = c.textTertiary,
+                    )
+                }
+            }
+            HorizontalDivider(color = c.border)
+
+            // ── 文件列表 ──────────────────────────────────────────────────
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(ordered, key = { it.repoPath }) { entry ->
+                    UploadEntryRow(
+                        entry = entry,
+                        checked = checked[entry.repoPath] == true,
+                        replaceAll = replaceAll,
+                        c = c,
+                        onCheckedChange = { v -> checked[entry.repoPath] = v },
+                    )
+                }
+            }
+            HorizontalDivider(color = c.border)
+
+            // ── 底部：镜像开关 + 提交信息 + 确认 ───────────────────────────
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (plan.isZip) "与 zip 完全一致（删除缺失文件）" else "上传前清空仓库",
+                            fontSize = 13.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            when {
+                                !plan.mirrorAvailable -> plan.mirrorBlockReason ?: "当前不可用"
+                                replaceAll -> "将删除 $deleteCount 个仓库文件（可在上方逐条取消）"
+                                else -> "只上传新增与覆盖的文件，其余保持不动"
+                            },
+                            fontSize = 10.sp,
+                            color = if (replaceAll) DANGER else c.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = replaceAll,
+                        onCheckedChange = { on -> if (!on || plan.mirrorAvailable) applyReplaceAll(on) },
+                        enabled = plan.mirrorAvailable,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = DANGER,
+                            uncheckedThumbColor = c.textTertiary,
+                            uncheckedTrackColor = c.bgItem,
+                        ),
+                    )
+                }
+
+                if (replaceAll) {
+                    Text(
+                        if (uncheckedExisting > 0) {
+                            "注意：$uncheckedExisting 个未勾选的已存在文件会被删除"
+                        } else {
+                            "提交后仓库将只保留上方勾选的文件"
+                        },
+                        fontSize = 10.sp, color = if (uncheckedExisting > 0) Yellow else DANGER,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = { message = it },
+                    label = { Text("Commit 信息") },
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Coral,
+                        unfocusedBorderColor = c.border,
+                        focusedTextColor = c.textPrimary,
+                        unfocusedTextColor = c.textPrimary,
+                        focusedContainerColor = c.bgItem,
+                        unfocusedContainerColor = c.bgItem,
+                        focusedLabelColor = Coral,
+                        unfocusedLabelColor = c.textTertiary,
+                    ),
+                )
+
+                Button(
+                    onClick = {
+                        when {
+                            selected.isEmpty() -> Unit
+                            replaceAll -> showDangerConfirm = true
+                            else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan) })
+                        }
+                    },
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (replaceAll) DANGER else Coral),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Icon(
+                        if (replaceAll) Icons.Default.Delete else Icons.Default.CloudUpload,
+                        null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (replaceAll) {
+                            if (plan.isZip) {
+                                "镜像上传：保留 ${selected.size} 个，删除 $deleteCount 个"
+                            } else {
+                                "清空并上传：保留 ${selected.size} 个，删除 $deleteCount 个"
+                            }
+                        } else {
+                            "上传 ${selected.size} 个文件"
+                        },
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDangerConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDangerConfirm = false },
+            containerColor = c.bgCard,
+            title = {
+                Text(
+                    if (plan.isZip) "确认镜像导入？" else "确认清空仓库？",
+                    color = c.textPrimary, fontWeight = FontWeight.SemiBold,
+                )
+            },
+            text = {
+                Text(
+                    "将从仓库删除 $deleteCount 个文件，并写入 ${selected.size} 个文件。\n" +
+                        "操作会生成一个 commit，可在提交历史中回滚。",
+                    fontSize = 12.sp, color = c.textSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDangerConfirm = false
+                        onConfirm(selected, true, message.ifBlank { defaultCommitMessage(plan) })
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DANGER),
+                ) { Text("确认删除并上传") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDangerConfirm = false }) {
+                    Text("取消", color = c.textSecondary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun UploadEntryRow(
+    entry: UploadEntry,
+    checked: Boolean,
+    replaceAll: Boolean,
+    c: GmColors,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val selectable = entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selectable) c.bgItem else c.bgItem.copy(alpha = 0.45f),
+                RoundedCornerShape(8.dp),
+            )
+            .clickable(enabled = selectable) { onCheckedChange(!checked) }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Checkbox(
+            checked = checked && selectable,
+            onCheckedChange = if (selectable) { v -> onCheckedChange(v) } else null,
+            colors = CheckboxDefaults.colors(checkedColor = Coral),
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                entry.repoPath.substringAfterLast('/'),
+                fontSize = 13.sp,
+                color = if (selectable) c.textPrimary else c.textTertiary,
+                maxLines = 1,
+            )
+            Text(
+                entry.repoPath,
+                fontSize = 10.sp, color = c.textTertiary,
+                fontFamily = FontFamily.Monospace, maxLines = 1,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(formatSize(entry.sizeBytes), fontSize = 10.sp, color = c.textTertiary)
+            Text(statusLabel(entry.status, replaceAll), fontSize = 9.sp, color = statusColor(entry.status))
+        }
+    }
+}
+
+@Composable
+private fun WarningLine(text: String, c: GmColors) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Warning, null, tint = Yellow, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(text, fontSize = 10.sp, color = Yellow)
+    }
+}
+
+private fun statusOrder(status: UploadStatus): Int = when (status) {
+    UploadStatus.MODIFIED -> 0
+    UploadStatus.NEW -> 1
+    UploadStatus.UNCHANGED -> 2
+    UploadStatus.MISSING -> 3
+    UploadStatus.TOO_LARGE -> 4
+}
+
+private fun statusLabel(status: UploadStatus, replaceAll: Boolean): String = when (status) {
+    UploadStatus.NEW -> "新增"
+    UploadStatus.MODIFIED -> "覆盖"
+    UploadStatus.UNCHANGED -> "未变化"
+    UploadStatus.MISSING -> if (replaceAll) "将删除" else "缺失"
+    UploadStatus.TOO_LARGE -> "超限"
+}
+
+private fun statusColor(status: UploadStatus): Color = when (status) {
+    UploadStatus.NEW -> Green
+    UploadStatus.MODIFIED -> Coral
+    UploadStatus.UNCHANGED -> Color(0xFF8A8F9C)
+    UploadStatus.MISSING -> DANGER
+    UploadStatus.TOO_LARGE -> DANGER
+}
+
+private fun defaultCommitMessage(plan: UploadPlan): String {
+    return if (plan.isZip) {
+        val parts = ArrayList<String>(2)
+        if (plan.newCount > 0) parts.add("新增 ${plan.newCount}")
+        if (plan.modifiedCount > 0) parts.add("覆盖 ${plan.modifiedCount}")
+        if (parts.isEmpty()) "导入 zip" else "导入 zip（${parts.joinToString("，")}）"
+    } else {
+        "上传 ${plan.newCount + plan.modifiedCount} 个文件"
+    }
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
+    bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0)
+    else -> "$bytes B"
+}
