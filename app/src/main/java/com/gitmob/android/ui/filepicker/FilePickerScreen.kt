@@ -950,6 +950,9 @@ fun FilePickerScreen(
                         Spacer(Modifier.width(6.dp))
                     }
                     IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(Icons.Default.Sort, null, tint = onBgSecondary)
+                    }
+                    IconButton(onClick = { showMoreMenu = true }) {
                         Icon(Icons.Default.MoreVert, null, tint = onBgSecondary)
                     }
                     IconButton(onClick = { newDirDialog = true }) {

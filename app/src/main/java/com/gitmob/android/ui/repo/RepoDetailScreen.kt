@@ -178,14 +178,15 @@ fun RepoDetailScreen(
     // 文件夹选择器：等待 FilePickerScreen 返回路径
     var showUploadFolderPicker by remember { mutableStateOf(false) }
     var showUploadFilePicker   by remember { mutableStateOf(false) }
-    // 上传增强：计划（覆盖/新增/缺失）与 zip 结构分析状态
+    var showUploadZipPicker    by remember { mutableStateOf(false) }
+    // zip 上传：计划（覆盖/新增/缺失）与结构分析状态（只有 zip 走这套逻辑）
     var uploadPlan      by remember { mutableStateOf<com.gitmob.android.feature.upload.UploadPlan?>(null) }
     var uploadAnalyzing by remember { mutableStateOf(false) }
     val uploadScope = rememberCoroutineScope()
 
-    /** 分析选中的文件：单个 zip 走结构识别，其余走普通重名/覆盖检测 */
-    fun analyzeSelection(localFiles: List<String>, repoBase: String) {
-        if (localFiles.isEmpty()) return
+    /** 只有“上传 ZIP”入口会调用：拉仓库树 → 识别结构 → 生成导入计划 */
+    fun analyzeZip(zipPath: String, repoBase: String) {
+        if (zipPath.isBlank()) return
         uploadAnalyzing = true
         val branch = state.currentBranch
         uploadScope.launch {
@@ -194,37 +195,24 @@ fun RepoDetailScreen(
                     val snapshot = com.gitmob.android.feature.upload.RepoSnapshotLoader
                         .load(owner, repoName, branch)
                     com.gitmob.android.feature.upload.ZipImporter.cleanupStale(context)
-                    if (localFiles.size == 1 && localFiles[0].endsWith(".zip", ignoreCase = true)) {
-                        com.gitmob.android.feature.upload.ZipImporter.analyze(
-                            context = context,
-                            zipPath = localFiles[0],
-                            targetDir = repoBase,
-                            snapshot = snapshot,
-                            defaultOverwrite = com.gitmob.android.feature.upload.UploadSettings.defaultOverwrite(context),
-                            mirrorThreshold = com.gitmob.android.feature.upload.UploadSettings.mirrorThreshold(context),
-                        )
-                    } else {
-                        val pairs = localFiles.map { local ->
-                            val name = java.io.File(local).name
-                            val repoPath = if (repoBase.isEmpty()) name else "$repoBase/$name"
-                            local to repoPath
-                        }
-                        com.gitmob.android.feature.upload.UploadPlanner.planForFiles(
-                            localFiles = pairs,
-                            targetDir = repoBase,
-                            snapshot = snapshot,
-                            defaultOverwrite = com.gitmob.android.feature.upload.UploadSettings.defaultOverwrite(context),
-                        )
-                    }
+                    com.gitmob.android.feature.upload.ZipImporter.analyze(
+                        context = context,
+                        zipPath = zipPath,
+                        targetDir = repoBase,
+                        snapshot = snapshot,
+                        defaultOverwrite = com.gitmob.android.feature.upload.UploadSettings.defaultOverwrite(context),
+                        mirrorThreshold = com.gitmob.android.feature.upload.UploadSettings.mirrorThreshold(context),
+                    )
                 }
             }
             uploadAnalyzing = false
             result.onSuccess { plan ->
+                uploadEntries = emptyList()
                 uploadPlan = plan
                 showUploadReviewSheet = true
             }.onFailure { e ->
                 android.widget.Toast.makeText(
-                    context, e.message ?: "分析失败", android.widget.Toast.LENGTH_LONG,
+                    context, e.message ?: "zip 分析失败", android.widget.Toast.LENGTH_LONG,
                 ).show()
             }
         }
@@ -1890,43 +1878,96 @@ fun RepoDetailScreen(
                 showUploadSourceSheet = false
                 showUploadFolderPicker = true
             },
+            onPickZip = {
+                showUploadSourceSheet = false
+                showUploadZipPicker = true
+            },
             onDismiss = { showUploadSourceSheet = false },
         )
     }
 
-    // ── 文件多选 Picker ──────────────────────────────────────────────────────
+    // ── 文件多选 Picker（原版逻辑）───────────────────────────────────────────
     if (showUploadFilePicker) {
         FilePickerScreen(
             title       = "选择要上传的文件",
             mode        = PickerMode.MULTI_FILE,
+            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { _, files ->
-                showUploadFilePicker = false
-                analyzeSelection(files, state.currentPath)
+                val repoBase = state.currentPath
+                uploadPlan = null
+                uploadEntries = files.map { localPath ->
+                    val name      = java.io.File(localPath).name
+                    val repoPath  = if (repoBase.isEmpty()) name else "$repoBase/$name"
+                    val sizeBytes = java.io.File(localPath).length()
+                    UploadFileEntry(localPath, repoPath, sizeBytes)
+                }
+                showUploadFilePicker  = false
+                showUploadReviewSheet = true
             },
             onDismiss = { showUploadFilePicker = false },
         )
     }
 
-    // ── 文件夹 Picker ────────────────────────────────────────────────────────
+    // ── 文件夹 Picker（原版逻辑）─────────────────────────────────────────────
     if (showUploadFolderPicker) {
         FilePickerScreen(
             title       = "选择要上传的文件夹",
             mode        = PickerMode.DIRECTORY,
+            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { localDir, _ ->
                 val repoBase = state.currentPath
-                val scanned = scanDirectory(java.io.File(localDir), repoBase)
+                uploadPlan = null
+                uploadEntries = scanDirectory(java.io.File(localDir), repoBase)
                 showUploadFolderPicker = false
-                analyzeSelection(scanned.map { it.localPath }, repoBase)
+                showUploadReviewSheet  = true
             },
             onDismiss = { showUploadFolderPicker = false },
         )
     }
 
-    // ── 上传预览 Sheet（覆盖/新增/缺失 + 镜像/清空）──────────────────────────
+    // ── ZIP Picker（只有这个入口走新版 zip 导入逻辑）──────────────────────────
+    if (showUploadZipPicker) {
+        FilePickerScreen(
+            title       = "选择要导入的 ZIP",
+            mode        = PickerMode.SINGLE_FILE,
+            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
+            rootEnabled = false,
+            detectGitRepos = false,
+            allowedExtensions = listOf("zip"),
+            onConfirm   = { _, files ->
+                showUploadZipPicker = false
+                files.firstOrNull()?.let { zipPath ->
+                    analyzeZip(zipPath, state.currentPath)
+                }
+            },
+            onDismiss = { showUploadZipPicker = false },
+        )
+    }
+
+    // ── 原版上传预览 Sheet（选择文件 / 文件夹时使用）─────────────────────────
+    if (showUploadReviewSheet && uploadPlan == null && uploadEntries.isNotEmpty()) {
+        UploadReviewSheet(
+            allEntries = uploadEntries,
+            existingFiles = state.contents,
+            c          = c,
+            onConfirm  = { selected, message ->
+                showUploadReviewSheet = false
+                vm.uploadFiles(
+                    fileEntries   = selected.map { Pair(it.localPath, it.repoPath) },
+                    commitMessage = message,
+                    onSuccess     = { /* 进度弹窗自己处理 DONE 状态 */ },
+                    onError       = { /* 进度弹窗自己处理 ERROR 状态 */ },
+                )
+            },
+            onDismiss = { showUploadReviewSheet = false },
+        )
+    }
+
+    // ── ZIP 导入预览 Sheet（覆盖/新增/缺失 + 镜像/清空）──────────────────────
     val currentUploadPlan = uploadPlan
     if (showUploadReviewSheet && currentUploadPlan != null) {
         com.gitmob.android.feature.upload.UploadReviewSheetV2(
@@ -1982,7 +2023,7 @@ fun RepoDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(color = Coral, modifier = Modifier.size(40.dp), strokeWidth = 3.dp)
-                Text("正在分析文件结构与重名情况…", fontSize = 13.sp, color = c.textPrimary)
+                Text("正在分析 ZIP 结构与仓库差异…", fontSize = 13.sp, color = c.textPrimary)
                 Text("文件较多时可能需要几秒", fontSize = 11.sp, color = c.textTertiary)
             }
         }

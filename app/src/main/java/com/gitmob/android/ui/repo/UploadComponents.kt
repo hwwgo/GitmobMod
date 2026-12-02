@@ -82,6 +82,7 @@ fun UploadSourceSheet(
     c: GmColors,
     onPickFiles: () -> Unit,       // 触发文件选择器（MULTI_FILE）
     onPickFolder: () -> Unit,      // 触发文件夹选择器（DIRECTORY）
+    onPickZip: () -> Unit,         // 触发 zip 选择器（SINGLE_FILE，仅 .zip）
     onDismiss: () -> Unit,
 ) {
     // 消费所有垂直手势，防止 Sheet 跳动
@@ -133,7 +134,7 @@ fun UploadSourceSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(20.dp))
-                Text("上传文件", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                Text("上传", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
@@ -187,6 +188,27 @@ fun UploadSourceSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("选择文件夹", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
                     Text("保留目录结构，可勾选部分文件上传", fontSize = 11.sp, color = c.textTertiary)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+            }
+
+            // 上传 zip 按钮（仅此入口走 zip 差异导入逻辑）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgItem, RoundedCornerShape(10.dp))
+                    .clickable { onPickZip() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(Green.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Archive, null, tint = Green, modifier = Modifier.size(20.dp)) }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("上传 ZIP 包", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
+                    Text("识别目录结构，差异导入 / 覆盖", fontSize = 11.sp, color = c.textTertiary)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
             }

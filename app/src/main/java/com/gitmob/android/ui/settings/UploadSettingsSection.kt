@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -21,12 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.gitmob.android.feature.upload.UploadSettings
+import com.gitmob.android.ui.filepicker.FilePickerScreen
+import com.gitmob.android.ui.filepicker.PickerMode
 import com.gitmob.android.ui.theme.Coral
 import com.gitmob.android.ui.theme.GmColors
+import com.gitmob.android.ui.theme.Yellow
 
 /**
  * 设置 → 上传：
@@ -38,6 +47,8 @@ fun UploadSettingsSection(c: GmColors) {
     val context = LocalContext.current
     var overwrite by remember { mutableStateOf(UploadSettings.defaultOverwrite(context)) }
     var threshold by remember { mutableStateOf(UploadSettings.mirrorThreshold(context)) }
+    var startDir by remember { mutableStateOf(UploadSettings.pickerStartDir(context)) }
+    var showDirPicker by remember { mutableStateOf(false) }
 
     SLabel("上传", c)
     SCard(c) {
@@ -54,7 +65,7 @@ fun UploadSettingsSection(c: GmColors) {
             Column(Modifier.weight(1f)) {
                 Text("默认覆盖同名文件", fontSize = 15.sp, color = c.textPrimary)
                 Text(
-                    "上传时重名文件默认勾选「覆盖」",
+                    "ZIP 导入时重名文件默认勾选「覆盖」",
                     fontSize = 12.sp, color = c.textSecondary,
                 )
             }
@@ -103,6 +114,58 @@ fun UploadSettingsSection(c: GmColors) {
             Text(
                 "zip 覆盖仓库文件低于该比例时，「与 zip 完全一致」开关会被禁用，防止误删",
                 fontSize = 11.sp, color = c.textTertiary,
+            )
+        }
+
+        SDivider(c)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showDirPicker = true }
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SIconBox(
+                color = Yellow.copy(alpha = 0.15f),
+                icon = Icons.Default.FolderOpen,
+                tint = Yellow,
+            )
+            Column(Modifier.weight(1f)) {
+                Text("文件选择默认目录", fontSize = 15.sp, color = c.textPrimary)
+                Text(
+                    startDir,
+                    fontSize = 11.sp, color = c.textSecondary,
+                    fontFamily = FontFamily.Monospace, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text("更改", fontSize = 12.sp, color = Coral, fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    if (showDirPicker) {
+        Dialog(
+            onDismissRequest = { showDirPicker = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = false,
+            ),
+        ) {
+            FilePickerScreen(
+                title = "选择文件选择器默认目录",
+                mode = PickerMode.DIRECTORY,
+                initialPath = startDir,
+                rootEnabled = false,
+                detectGitRepos = false,
+                onConfirm = { dir, _ ->
+                    UploadSettings.setPickerStartDir(context, dir)
+                    startDir = dir
+                    showDirPicker = false
+                },
+                onDismiss = { showDirPicker = false },
             )
         }
     }
