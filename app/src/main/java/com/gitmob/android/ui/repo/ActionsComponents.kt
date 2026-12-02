@@ -966,8 +966,11 @@ fun ArtifactCard(
     vm: RepoDetailViewModel
 ) {
     val context = LocalContext.current
+    val vmState by vm.state.collectAsState()
+    val repoName = vmState.currentRepoName
     var expanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var shareData by remember { mutableStateOf<Pair<String, String>?>(null) }
     val sizeText = formatFileSize(artifact.sizeInBytes)
 
     Column(
@@ -1102,11 +1105,66 @@ fun ArtifactCard(
                             Spacer(Modifier.width(4.dp))
                             Text("删除", fontSize = 12.sp)
                         }
+                        Button(
+                            onClick = {
+                                val token = com.gitmob.android.api.ApiClient.currentToken()
+                                val api = artifact.archiveDownloadUrl
+                                val sep = if (api.contains("?")) "&" else "?"
+                                val direct = if (token.isNullOrBlank()) api
+                                             else "$api${sep}access_token=$token"
+                                val web = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
+                                shareData = direct to web
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Green.copy(alpha = 0.75f))
+                        ) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("分享", fontSize = 12.sp)
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    shareData?.let { (direct, web) ->
+        AlertDialog(
+            onDismissRequest = { shareData = null },
+            containerColor = c.bgCard,
+            title = { Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
+                        fontSize = 11.sp, color = Yellow,
+                    )
+                    Text(
+                        direct,
+                        fontSize = 10.sp, color = c.textTertiary,
+                        fontFamily = FontFamily.Monospace, maxLines = 4,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    shareArtifactLink(context, artifact.name, direct)
+                    shareData = null
+                }) { Text("分享直链", color = Green) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        shareArtifactLink(context, artifact.name, web)
+                        shareData = null
+                    }) { Text("网页链接", color = c.textSecondary) }
+                    TextButton(onClick = { shareData = null }) {
+                        Text("取消", color = c.textSecondary)
+                    }
+                }
+            },
+        )
     }
 
     if (showDeleteConfirm) {
@@ -1341,5 +1399,14 @@ fun formatTime(createdAt: String): String {
     }
 }
 
-// ─── 订阅通知 Sheet ─────────────────────────────────────────────────────────
+// ─── 产物分享 ─────────────────────────────────────────────────────────
 
+
+private fun shareArtifactLink(context: Context, subject: String, link: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, link)
+    }
+    context.startActivity(Intent.createChooser(intent, "分享产物"))
+}

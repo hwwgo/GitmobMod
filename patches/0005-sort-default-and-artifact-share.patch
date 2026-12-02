@@ -1,0 +1,246 @@
+diff --git a/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt b/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
+index 785b25a21ebd556b1a48c773ef4fd8a183c04c2b..1943a27551ed76978be8e0d0b147d2b64f741874 100644
+--- a/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
++++ b/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
+@@ -208,8 +208,12 @@
+     var editBookmarkPath by remember { mutableStateOf("") }
+ 
+     // rememberSaveable 跨 tab 切换保留排序偏好；enum 用 ordinal(Int) 桥接（Int 原生可序列化）
+-    var sortTypeOrdinal  by rememberSaveable { mutableIntStateOf(SortType.TYPE.ordinal) }
+-    var sortOrderOrdinal by rememberSaveable { mutableIntStateOf(SortOrder.ASCENDING.ordinal) }
++    val context = androidx.compose.ui.platform.LocalContext.current
++    val savedSortType = remember { PickerPrefs.sortTypeOrNull(context) }
++    val savedSortOrder = remember { PickerPrefs.sortOrderOrNull(context) }
++    var sortTypeOrdinal  by rememberSaveable { mutableIntStateOf(savedSortType ?: SortType.TYPE.ordinal) }
++    var sortOrderOrdinal by rememberSaveable { mutableIntStateOf(savedSortOrder) }
++    var saveAsDefault by remember { mutableStateOf(savedSortType != null) }
+     val sortType  = SortType.entries[sortTypeOrdinal]
+     val sortOrder = SortOrder.entries[sortOrderOrdinal]
+     var showHidden by rememberSaveable { mutableStateOf(false) }
+@@ -792,6 +796,7 @@
+                                     SortOrder.DESCENDING else SortOrder.ASCENDING
+                                 sortTypeOrdinal = SortType.NAME.ordinal
+                                 sortOrderOrdinal = newOrder.ordinal
++                                if (saveAsDefault) PickerPrefs.save(context, SortType.NAME, newOrder)
+                             },
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
+@@ -821,6 +826,7 @@
+                                     SortOrder.DESCENDING else SortOrder.ASCENDING
+                                 sortTypeOrdinal = SortType.DATE.ordinal
+                                 sortOrderOrdinal = newOrder.ordinal
++                                if (saveAsDefault) PickerPrefs.save(context, SortType.DATE, newOrder)
+                             },
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
+@@ -850,6 +856,7 @@
+                                     SortOrder.DESCENDING else SortOrder.ASCENDING
+                                 sortTypeOrdinal = SortType.SIZE.ordinal
+                                 sortOrderOrdinal = newOrder.ordinal
++                                if (saveAsDefault) PickerPrefs.save(context, SortType.SIZE, newOrder)
+                             },
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
+@@ -879,6 +886,7 @@
+                                     SortOrder.DESCENDING else SortOrder.ASCENDING
+                                 sortTypeOrdinal = SortType.TYPE.ordinal
+                                 sortOrderOrdinal = newOrder.ordinal
++                                if (saveAsDefault) PickerPrefs.save(context, SortType.TYPE, newOrder)
+                             },
+                             verticalAlignment = Alignment.CenterVertically
+                         ) {
+@@ -916,6 +924,33 @@
+                             Spacer(modifier = Modifier.width(8.dp))
+                             Text("显示隐藏文件", color = c.textPrimary, fontSize = 14.sp)
+                         }
++
++                        // 设为默认排序
++                        Row(
++                            modifier = Modifier.fillMaxWidth(),
++                            verticalAlignment = Alignment.CenterVertically
++                        ) {
++                            Checkbox(
++                                checked = saveAsDefault,
++                                onCheckedChange = { checked ->
++                                    saveAsDefault = checked
++                                    if (checked) {
++                                        PickerPrefs.save(context, sortType, sortOrder)
++                                    } else {
++                                        PickerPrefs.clear(context)
++                                    }
++                                },
++                                colors = CheckboxDefaults.colors(checkedColor = accentColor)
++                            )
++                            Spacer(modifier = Modifier.width(8.dp))
++                            Column {
++                                Text("设为默认排序", color = c.textPrimary, fontSize = 14.sp)
++                                Text(
++                                    if (saveAsDefault) "以后打开选择器都用这个排序" else "勾选后记住当前排序",
++                                    color = c.textTertiary, fontSize = 11.sp,
++                                )
++                            }
++                        }
+                         
+                         Spacer(modifier = Modifier.height(8.dp))
+                         
+@@ -951,9 +986,6 @@
+                     }
+                     IconButton(onClick = { showMoreMenu = true }) {
+                         Icon(Icons.Default.Sort, null, tint = onBgSecondary)
+-                    }
+-                    IconButton(onClick = { showMoreMenu = true }) {
+-                        Icon(Icons.Default.MoreVert, null, tint = onBgSecondary)
+                     }
+                     IconButton(onClick = { newDirDialog = true }) {
+                         Icon(Icons.Default.CreateNewFolder, null, tint = accentColor)
+diff --git a/app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt b/app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..97d36bc2db24cfe94a8827e559872b8b30195742
+--- /dev/null
++++ b/app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt
+@@ -0,0 +1,44 @@
++package com.gitmob.android.ui.filepicker
++
++import android.content.Context
++
++/**
++ * 文件选择器的默认排序偏好。
++ *
++ * 用户在排序面板勾选“设为默认排序”后，之后打开任何选择器都会沿用该排序。
++ */
++object PickerPrefs {
++
++    private const val PREFS = "gitmob_picker_prefs"
++    private const val KEY_SORT_TYPE = "sort_type"
++    private const val KEY_SORT_ORDER = "sort_order"
++
++    fun sortTypeOrNull(context: Context): Int? {
++        val value = prefs(context).getInt(KEY_SORT_TYPE, -1)
++        return if (value in SortType.entries.indices) value else null
++    }
++
++    fun sortOrderOrNull(context: Context): Int {
++        val value = prefs(context).getInt(KEY_SORT_ORDER, SortOrder.ASCENDING.ordinal)
++        return if (value in SortOrder.entries.indices) value else SortOrder.ASCENDING.ordinal
++    }
++
++    fun hasDefault(context: Context): Boolean = sortTypeOrNull(context) != null
++
++    fun save(context: Context, type: SortType, order: SortOrder) {
++        prefs(context).edit()
++            .putInt(KEY_SORT_TYPE, type.ordinal)
++            .putInt(KEY_SORT_ORDER, order.ordinal)
++            .apply()
++    }
++
++    fun clear(context: Context) {
++        prefs(context).edit()
++            .remove(KEY_SORT_TYPE)
++            .remove(KEY_SORT_ORDER)
++            .apply()
++    }
++
++    private fun prefs(context: Context) =
++        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++}
+diff --git a/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt b/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
+index 3e8b6402551c9af267fd07f791683848748f210c..1070fc904e29ea2a031143eb6ca6426adf653b1f 100644
+--- a/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
++++ b/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
+@@ -966,8 +966,11 @@
+     vm: RepoDetailViewModel
+ ) {
+     val context = LocalContext.current
++    val vmState by vm.state.collectAsState()
++    val repoName = vmState.currentRepoName
+     var expanded by remember { mutableStateOf(false) }
+     var showDeleteConfirm by remember { mutableStateOf(false) }
++    var shareData by remember { mutableStateOf<Pair<String, String>?>(null) }
+     val sizeText = formatFileSize(artifact.sizeInBytes)
+ 
+     Column(
+@@ -1102,11 +1105,66 @@
+                             Spacer(Modifier.width(4.dp))
+                             Text("删除", fontSize = 12.sp)
+                         }
++                        Button(
++                            onClick = {
++                                val token = com.gitmob.android.api.ApiClient.currentToken()
++                                val api = artifact.archiveDownloadUrl
++                                val sep = if (api.contains("?")) "&" else "?"
++                                val direct = if (token.isNullOrBlank()) api
++                                             else "$api${sep}access_token=$token"
++                                val web = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
++                                shareData = direct to web
++                            },
++                            modifier = Modifier.weight(1f),
++                            colors = ButtonDefaults.buttonColors(containerColor = Green.copy(alpha = 0.75f))
++                        ) {
++                            Icon(Icons.Default.Share, null, modifier = Modifier.size(14.dp))
++                            Spacer(Modifier.width(4.dp))
++                            Text("分享", fontSize = 12.sp)
++                        }
+                     }
+                 }
+                 Spacer(Modifier.height(8.dp))
+             }
+         }
++    }
++
++    shareData?.let { (direct, web) ->
++        AlertDialog(
++            onDismissRequest = { shareData = null },
++            containerColor = c.bgCard,
++            title = { Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
++            text = {
++                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    Text(
++                        "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
++                        fontSize = 11.sp, color = Yellow,
++                    )
++                    Text(
++                        direct,
++                        fontSize = 10.sp, color = c.textTertiary,
++                        fontFamily = FontFamily.Monospace, maxLines = 4,
++                    )
++                }
++            },
++            confirmButton = {
++                TextButton(onClick = {
++                    shareArtifactLink(context, artifact.name, direct)
++                    shareData = null
++                }) { Text("分享直链", color = Green) }
++            },
++            dismissButton = {
++                Row {
++                    TextButton(onClick = {
++                        shareArtifactLink(context, artifact.name, web)
++                        shareData = null
++                    }) { Text("网页链接", color = c.textSecondary) }
++                    TextButton(onClick = { shareData = null }) {
++                        Text("取消", color = c.textSecondary)
++                    }
++                }
++            },
++        )
+     }
+ 
+     if (showDeleteConfirm) {
+@@ -1341,5 +1399,14 @@
+     }
+ }
+ 
+-// ─── 订阅通知 Sheet ─────────────────────────────────────────────────────────
+-
++// ─── 产物分享 ─────────────────────────────────────────────────────────
++
++
++private fun shareArtifactLink(context: Context, subject: String, link: String) {
++    val intent = Intent(Intent.ACTION_SEND).apply {
++        type = "text/plain"
++        putExtra(Intent.EXTRA_SUBJECT, subject)
++        putExtra(Intent.EXTRA_TEXT, link)
++    }
++    context.startActivity(Intent.createChooser(intent, "分享产物"))
++}
+\ No newline at end of file

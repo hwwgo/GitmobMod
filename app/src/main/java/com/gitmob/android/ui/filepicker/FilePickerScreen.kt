@@ -208,8 +208,12 @@ fun FilePickerScreen(
     var editBookmarkPath by remember { mutableStateOf("") }
 
     // rememberSaveable 跨 tab 切换保留排序偏好；enum 用 ordinal(Int) 桥接（Int 原生可序列化）
-    var sortTypeOrdinal  by rememberSaveable { mutableIntStateOf(SortType.TYPE.ordinal) }
-    var sortOrderOrdinal by rememberSaveable { mutableIntStateOf(SortOrder.ASCENDING.ordinal) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedSortType = remember { PickerPrefs.sortTypeOrNull(context) }
+    val savedSortOrder = remember { PickerPrefs.sortOrderOrNull(context) }
+    var sortTypeOrdinal  by rememberSaveable { mutableIntStateOf(savedSortType ?: SortType.TYPE.ordinal) }
+    var sortOrderOrdinal by rememberSaveable { mutableIntStateOf(savedSortOrder) }
+    var saveAsDefault by remember { mutableStateOf(savedSortType != null) }
     val sortType  = SortType.entries[sortTypeOrdinal]
     val sortOrder = SortOrder.entries[sortOrderOrdinal]
     var showHidden by rememberSaveable { mutableStateOf(false) }
@@ -792,6 +796,7 @@ fun FilePickerScreen(
                                     SortOrder.DESCENDING else SortOrder.ASCENDING
                                 sortTypeOrdinal = SortType.NAME.ordinal
                                 sortOrderOrdinal = newOrder.ordinal
+                                if (saveAsDefault) PickerPrefs.save(context, SortType.NAME, newOrder)
                             },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -821,6 +826,7 @@ fun FilePickerScreen(
                                     SortOrder.DESCENDING else SortOrder.ASCENDING
                                 sortTypeOrdinal = SortType.DATE.ordinal
                                 sortOrderOrdinal = newOrder.ordinal
+                                if (saveAsDefault) PickerPrefs.save(context, SortType.DATE, newOrder)
                             },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -850,6 +856,7 @@ fun FilePickerScreen(
                                     SortOrder.DESCENDING else SortOrder.ASCENDING
                                 sortTypeOrdinal = SortType.SIZE.ordinal
                                 sortOrderOrdinal = newOrder.ordinal
+                                if (saveAsDefault) PickerPrefs.save(context, SortType.SIZE, newOrder)
                             },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -879,6 +886,7 @@ fun FilePickerScreen(
                                     SortOrder.DESCENDING else SortOrder.ASCENDING
                                 sortTypeOrdinal = SortType.TYPE.ordinal
                                 sortOrderOrdinal = newOrder.ordinal
+                                if (saveAsDefault) PickerPrefs.save(context, SortType.TYPE, newOrder)
                             },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -916,6 +924,33 @@ fun FilePickerScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("显示隐藏文件", color = c.textPrimary, fontSize = 14.sp)
                         }
+
+                        // 设为默认排序
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = saveAsDefault,
+                                onCheckedChange = { checked ->
+                                    saveAsDefault = checked
+                                    if (checked) {
+                                        PickerPrefs.save(context, sortType, sortOrder)
+                                    } else {
+                                        PickerPrefs.clear(context)
+                                    }
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = accentColor)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text("设为默认排序", color = c.textPrimary, fontSize = 14.sp)
+                                Text(
+                                    if (saveAsDefault) "以后打开选择器都用这个排序" else "勾选后记住当前排序",
+                                    color = c.textTertiary, fontSize = 11.sp,
+                                )
+                            }
+                        }
                         
                         Spacer(modifier = Modifier.height(8.dp))
                         
@@ -951,9 +986,6 @@ fun FilePickerScreen(
                     }
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(Icons.Default.Sort, null, tint = onBgSecondary)
-                    }
-                    IconButton(onClick = { showMoreMenu = true }) {
-                        Icon(Icons.Default.MoreVert, null, tint = onBgSecondary)
                     }
                     IconButton(onClick = { newDirDialog = true }) {
                         Icon(Icons.Default.CreateNewFolder, null, tint = accentColor)
