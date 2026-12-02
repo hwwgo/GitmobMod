@@ -1077,6 +1077,7 @@ fun FilePickerScreen(
                                 entry = entry,
                                 isSelected = selected[entry.path] == true,
                                 showCheckbox = (mode == PickerMode.MULTI_FILE || mode == PickerMode.SINGLE_FILE) && !entry.isDir,
+                                singleChoice = mode == PickerMode.SINGLE_FILE,
                                 textColor = onBg, textSecondary = onBgSecondary,
                                 textTertiary = onBgTertiary, accentColor = accentColor, c = c,
                                 onClick = {
@@ -1288,7 +1289,7 @@ private fun PickerBreadcrumbs(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FileEntryRow(
-    entry: FileEntry, isSelected: Boolean, showCheckbox: Boolean,
+    entry: FileEntry, isSelected: Boolean, showCheckbox: Boolean, singleChoice: Boolean = false,
     textColor: Color, textSecondary: Color, textTertiary: Color,
     accentColor: Color, c: GmColors,
     onClick: () -> Unit, onLongClick: () -> Unit, onCheck: (Boolean) -> Unit,
@@ -1334,12 +1335,24 @@ private fun FileEntryRow(
                 tint = textTertiary, modifier = Modifier.size(14.dp))
         }
         if (showCheckbox) {
-            Checkbox(
-                checked = isSelected, onCheckedChange = onCheck,
-                colors = CheckboxDefaults.colors(
-                    checkedColor = accentColor, uncheckedColor = c.border),
-                modifier = Modifier.size(20.dp),
-            )
+            if (singleChoice) {
+                RadioButton(
+                    selected = isSelected,
+                    onClick = { if (!isSelected) onCheck(true) },
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = accentColor,
+                        unselectedColor = c.border,
+                    ),
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Checkbox(
+                    checked = isSelected, onCheckedChange = onCheck,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = accentColor, uncheckedColor = c.border),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

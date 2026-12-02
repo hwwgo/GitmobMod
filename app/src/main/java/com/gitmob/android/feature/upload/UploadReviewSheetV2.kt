@@ -154,38 +154,44 @@ fun UploadReviewSheetV2(
                         Icon(Icons.Default.Close, null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    buildString {
-                        append("新增 ${plan.newCount} · 覆盖 ${plan.modifiedCount} · 未变化 ${plan.unchangedCount}")
-                        if (plan.missingCount > 0) append(" · 缺失 ${plan.missingCount}")
-                        if (plan.tooLargeCount > 0) append(" · 超限 ${plan.tooLargeCount}")
-                    },
-                    fontSize = 11.sp, color = c.textSecondary,
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SummaryChip("新增", plan.newCount, Green)
+                    SummaryChip("覆盖", plan.modifiedCount, Coral)
+                    SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
+                    if (plan.missingCount > 0) SummaryChip("缺失", plan.missingCount, DANGER)
+                    if (plan.tooLargeCount > 0) SummaryChip("超限", plan.tooLargeCount, DANGER)
+                }
                 plan.zip?.let { zip ->
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        buildString {
-                            append(zip.fileName)
-                            append(" · 命中 ${zip.matchPercent}%")
-                            if (zip.strippedLevels > 0 && zip.wrapper != null) {
-                                append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
-                            } else {
-                                append(" · 未剥离目录")
-                            }
-                            if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
-                        },
-                        fontSize = 10.sp, color = c.textTertiary,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                    if (zip.lowConfidence) {
-                        Spacer(Modifier.height(6.dp))
-                        WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
-                    }
-                    if (zip.truncatedTree) {
-                        Spacer(Modifier.height(6.dp))
-                        WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.bgItem, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            buildString {
+                                append(zip.fileName)
+                                append(" · 命中 ${zip.matchPercent}%")
+                                if (zip.strippedLevels > 0 && zip.wrapper != null) {
+                                    append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
+                                } else {
+                                    append(" · 未剥离目录")
+                                }
+                                if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
+                            },
+                            fontSize = 10.sp, color = c.textTertiary,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        if (zip.lowConfidence) {
+                            Spacer(Modifier.height(6.dp))
+                            WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
+                        }
+                        if (zip.truncatedTree) {
+                            Spacer(Modifier.height(6.dp))
+                            WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -464,4 +470,18 @@ private fun formatSize(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
     bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0)
     else -> "$bytes B"
+}
+
+@Composable
+private fun SummaryChip(label: String, count: Int, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 10.sp, color = color)
+        Spacer(Modifier.width(4.dp))
+        Text("$count", fontSize = 10.sp, color = color, fontWeight = FontWeight.SemiBold)
+    }
 }

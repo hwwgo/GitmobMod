@@ -4,6 +4,7 @@ package com.gitmob.android.ui.repo
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,30 +79,20 @@ fun formatUploadSize(bytes: Long): String = when {
  */
 @Composable
 fun UploadSourceSheet(
-    repoPath: String,       // 当前仓库路径，展示用
+    repoPath: String,
     c: GmColors,
-    onPickFiles: () -> Unit,       // 触发文件选择器（MULTI_FILE）
-    onPickFolder: () -> Unit,      // 触发文件夹选择器（DIRECTORY）
-    onPickZip: () -> Unit,         // 触发 zip 选择器（SINGLE_FILE，仅 .zip）
+    onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
+    onPickZip: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 消费所有垂直手势，防止 Sheet 跳动
     val consumeAllVerticalScroll = remember {
         object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                return available.copy(x = 0f)
-            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                available.copy(x = 0f)
 
-            override suspend fun onPostFling(
-                consumed: Velocity,
-                available: Velocity
-            ): Velocity {
-                return available.copy(x = 0f)
-            }
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                available.copy(x = 0f)
         }
     }
 
@@ -123,96 +114,84 @@ fun UploadSourceSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
+                .padding(bottom = 28.dp)
                 .nestedScroll(consumeAllVerticalScroll),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 标题和关闭按钮
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(20.dp))
-                Text("上传", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier.size(38.dp).background(CoralDim, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(19.dp)) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("上传", fontSize = 18.sp, color = c.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("选择上传方式", fontSize = 11.sp, color = c.textTertiary)
+                }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Close, "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
                 }
             }
-            // 目标路径提示
+
             val displayPath = if (repoPath.isEmpty()) "仓库根目录" else repoPath
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgItem, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Folder, null, tint = Yellow, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "目标：$displayPath",
+                    fontSize = 11.sp, color = c.textSecondary,
+                    fontFamily = FontFamily.Monospace, maxLines = 1,
+                )
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，走原版上传逻辑", c, onPickFiles)
+            UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，走原版上传逻辑", c, onPickFolder)
+            UploadOptionRow(Icons.Default.Archive, Green, "上传 ZIP 包", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
+
             Text(
-                "目标路径：$displayPath",
-                fontSize = 12.sp, color = c.textTertiary,
-                fontFamily = FontFamily.Monospace,
+                "只有 ZIP 入口支持覆盖、镜像与清空；文件和文件夹保持原版行为。",
+                fontSize = 10.sp, color = c.textTertiary, lineHeight = 14.sp,
             )
-            HorizontalDivider(color = c.border)
-            Spacer(Modifier.height(4.dp))
-
-            // 上传文件按钮
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.bgItem, RoundedCornerShape(10.dp))
-                    .clickable { onPickFiles() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(40.dp).background(Coral.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Coral, modifier = Modifier.size(20.dp)) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("选择文件", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
-                    Text("多选文件，直接上传到当前目录", fontSize = 11.sp, color = c.textTertiary)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
-            }
-
-            // 上传文件夹按钮
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.bgItem, RoundedCornerShape(10.dp))
-                    .clickable { onPickFolder() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(40.dp).background(Yellow.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Folder, null, tint = Yellow, modifier = Modifier.size(20.dp)) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("选择文件夹", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
-                    Text("保留目录结构，可勾选部分文件上传", fontSize = 11.sp, color = c.textTertiary)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
-            }
-
-            // 上传 zip 按钮（仅此入口走 zip 差异导入逻辑）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.bgItem, RoundedCornerShape(10.dp))
-                    .clickable { onPickZip() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(40.dp).background(Green.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Archive, null, tint = Green, modifier = Modifier.size(20.dp)) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("上传 ZIP 包", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
-                    Text("识别目录结构，差异导入 / 覆盖", fontSize = 11.sp, color = c.textTertiary)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
-            }
         }
+    }
+}
+
+@Composable
+private fun UploadOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    desc: String,
+    c: GmColors,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.bgItem, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(desc, fontSize = 11.sp, color = c.textTertiary)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
     }
 }
 

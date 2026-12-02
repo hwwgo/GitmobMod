@@ -1,0 +1,442 @@
+diff --git a/app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt b/app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
+index 17f56c397a2199917d99a55f979ff245c485d62c..e928591b2dec0596407dfa67ddae74d900965da6 100644
+--- a/app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
++++ b/app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
+@@ -4,6 +4,7 @@
+ 
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.lazy.LazyColumn
+@@ -78,30 +79,20 @@
+  */
+ @Composable
+ fun UploadSourceSheet(
+-    repoPath: String,       // 当前仓库路径，展示用
++    repoPath: String,
+     c: GmColors,
+-    onPickFiles: () -> Unit,       // 触发文件选择器（MULTI_FILE）
+-    onPickFolder: () -> Unit,      // 触发文件夹选择器（DIRECTORY）
+-    onPickZip: () -> Unit,         // 触发 zip 选择器（SINGLE_FILE，仅 .zip）
++    onPickFiles: () -> Unit,
++    onPickFolder: () -> Unit,
++    onPickZip: () -> Unit,
+     onDismiss: () -> Unit,
+ ) {
+-    // 消费所有垂直手势，防止 Sheet 跳动
+     val consumeAllVerticalScroll = remember {
+         object : NestedScrollConnection {
+-            override fun onPostScroll(
+-                consumed: Offset,
+-                available: Offset,
+-                source: NestedScrollSource
+-            ): Offset {
+-                return available.copy(x = 0f)
+-            }
+-
+-            override suspend fun onPostFling(
+-                consumed: Velocity,
+-                available: Velocity
+-            ): Velocity {
+-                return available.copy(x = 0f)
+-            }
++            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
++                available.copy(x = 0f)
++
++            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
++                available.copy(x = 0f)
+         }
+     }
+ 
+@@ -123,96 +114,84 @@
+             modifier = Modifier
+                 .fillMaxWidth()
+                 .padding(horizontal = 20.dp)
+-                .padding(bottom = 32.dp)
++                .padding(bottom = 28.dp)
+                 .nestedScroll(consumeAllVerticalScroll),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
++            verticalArrangement = Arrangement.spacedBy(10.dp),
+         ) {
+-            // 标题和关闭按钮
+-            Row(
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                modifier = Modifier.fillMaxWidth()
+-            ) {
+-                Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(20.dp))
+-                Text("上传", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+-                Spacer(Modifier.weight(1f))
++            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
++                Box(
++                    modifier = Modifier.size(38.dp).background(CoralDim, RoundedCornerShape(12.dp)),
++                    contentAlignment = Alignment.Center,
++                ) { Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(19.dp)) }
++                Spacer(Modifier.width(12.dp))
++                Column(Modifier.weight(1f)) {
++                    Text("上传", fontSize = 18.sp, color = c.textPrimary, fontWeight = FontWeight.Bold)
++                    Text("选择上传方式", fontSize = 11.sp, color = c.textTertiary)
++                }
+                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+-                    Icon(Icons.Default.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
+-                }
+-            }
+-            // 目标路径提示
++                    Icon(Icons.Default.Close, "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
++                }
++            }
++
+             val displayPath = if (repoPath.isEmpty()) "仓库根目录" else repoPath
+-            Text(
+-                "目标路径：$displayPath",
+-                fontSize = 12.sp, color = c.textTertiary,
+-                fontFamily = FontFamily.Monospace,
+-            )
+-            HorizontalDivider(color = c.border)
+-            Spacer(Modifier.height(4.dp))
+-
+-            // 上传文件按钮
+             Row(
+                 modifier = Modifier
+                     .fillMaxWidth()
+                     .background(c.bgItem, RoundedCornerShape(10.dp))
+-                    .clickable { onPickFiles() }
+-                    .padding(horizontal = 16.dp, vertical = 14.dp),
++                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                 verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+             ) {
+-                Box(
+-                    modifier = Modifier.size(40.dp).background(Coral.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+-                    contentAlignment = Alignment.Center,
+-                ) { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, tint = Coral, modifier = Modifier.size(20.dp)) }
+-                Column(modifier = Modifier.weight(1f)) {
+-                    Text("选择文件", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
+-                    Text("多选文件，直接上传到当前目录", fontSize = 11.sp, color = c.textTertiary)
+-                }
+-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+-            }
+-
+-            // 上传文件夹按钮
+-            Row(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .background(c.bgItem, RoundedCornerShape(10.dp))
+-                    .clickable { onPickFolder() }
+-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+-            ) {
+-                Box(
+-                    modifier = Modifier.size(40.dp).background(Yellow.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+-                    contentAlignment = Alignment.Center,
+-                ) { Icon(Icons.Default.Folder, null, tint = Yellow, modifier = Modifier.size(20.dp)) }
+-                Column(modifier = Modifier.weight(1f)) {
+-                    Text("选择文件夹", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
+-                    Text("保留目录结构，可勾选部分文件上传", fontSize = 11.sp, color = c.textTertiary)
+-                }
+-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+-            }
+-
+-            // 上传 zip 按钮（仅此入口走 zip 差异导入逻辑）
+-            Row(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .background(c.bgItem, RoundedCornerShape(10.dp))
+-                    .clickable { onPickZip() }
+-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+-            ) {
+-                Box(
+-                    modifier = Modifier.size(40.dp).background(Green.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+-                    contentAlignment = Alignment.Center,
+-                ) { Icon(Icons.Default.Archive, null, tint = Green, modifier = Modifier.size(20.dp)) }
+-                Column(modifier = Modifier.weight(1f)) {
+-                    Text("上传 ZIP 包", fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
+-                    Text("识别目录结构，差异导入 / 覆盖", fontSize = 11.sp, color = c.textTertiary)
+-                }
+-                Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+-            }
+-        }
++                Icon(Icons.Default.Folder, null, tint = Yellow, modifier = Modifier.size(14.dp))
++                Spacer(Modifier.width(8.dp))
++                Text(
++                    "目标：$displayPath",
++                    fontSize = 11.sp, color = c.textSecondary,
++                    fontFamily = FontFamily.Monospace, maxLines = 1,
++                )
++            }
++
++            Spacer(Modifier.height(2.dp))
++
++            UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，走原版上传逻辑", c, onPickFiles)
++            UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，走原版上传逻辑", c, onPickFolder)
++            UploadOptionRow(Icons.Default.Archive, Green, "上传 ZIP 包", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
++
++            Text(
++                "只有 ZIP 入口支持覆盖、镜像与清空；文件和文件夹保持原版行为。",
++                fontSize = 10.sp, color = c.textTertiary, lineHeight = 14.sp,
++            )
++        }
++    }
++}
++
++@Composable
++private fun UploadOptionRow(
++    icon: androidx.compose.ui.graphics.vector.ImageVector,
++    tint: Color,
++    title: String,
++    desc: String,
++    c: GmColors,
++    onClick: () -> Unit,
++) {
++    Row(
++        modifier = Modifier
++            .fillMaxWidth()
++            .background(c.bgItem, RoundedCornerShape(12.dp))
++            .border(1.dp, c.border.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
++            .clickable(onClick = onClick)
++            .padding(horizontal = 14.dp, vertical = 12.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        Box(
++            modifier = Modifier.size(38.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
++            contentAlignment = Alignment.Center,
++        ) { Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
++        Column(Modifier.weight(1f)) {
++            Text(title, fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
++            Text(desc, fontSize = 11.sp, color = c.textTertiary)
++        }
++        Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/gitmob/android/feature/upload/UploadReviewSheetV2.kt b/app/src/main/java/com/gitmob/android/feature/upload/UploadReviewSheetV2.kt
+index 13cbb7c6675b4e68d34092811c2e8b9a7ca74e25..0bffebf7e882ce92bbff5fdb097a1e4e1f8fce9e 100644
+--- a/app/src/main/java/com/gitmob/android/feature/upload/UploadReviewSheetV2.kt
++++ b/app/src/main/java/com/gitmob/android/feature/upload/UploadReviewSheetV2.kt
+@@ -154,38 +154,44 @@
+                         Icon(Icons.Default.Close, null, tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                     }
+                 }
+-                Spacer(Modifier.height(6.dp))
+-                Text(
+-                    buildString {
+-                        append("新增 ${plan.newCount} · 覆盖 ${plan.modifiedCount} · 未变化 ${plan.unchangedCount}")
+-                        if (plan.missingCount > 0) append(" · 缺失 ${plan.missingCount}")
+-                        if (plan.tooLargeCount > 0) append(" · 超限 ${plan.tooLargeCount}")
+-                    },
+-                    fontSize = 11.sp, color = c.textSecondary,
+-                )
++                Spacer(Modifier.height(8.dp))
++                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
++                    SummaryChip("新增", plan.newCount, Green)
++                    SummaryChip("覆盖", plan.modifiedCount, Coral)
++                    SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
++                    if (plan.missingCount > 0) SummaryChip("缺失", plan.missingCount, DANGER)
++                    if (plan.tooLargeCount > 0) SummaryChip("超限", plan.tooLargeCount, DANGER)
++                }
+                 plan.zip?.let { zip ->
+-                    Spacer(Modifier.height(4.dp))
+-                    Text(
+-                        buildString {
+-                            append(zip.fileName)
+-                            append(" · 命中 ${zip.matchPercent}%")
+-                            if (zip.strippedLevels > 0 && zip.wrapper != null) {
+-                                append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
+-                            } else {
+-                                append(" · 未剥离目录")
+-                            }
+-                            if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
+-                        },
+-                        fontSize = 10.sp, color = c.textTertiary,
+-                        fontFamily = FontFamily.Monospace,
+-                    )
+-                    if (zip.lowConfidence) {
+-                        Spacer(Modifier.height(6.dp))
+-                        WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
+-                    }
+-                    if (zip.truncatedTree) {
+-                        Spacer(Modifier.height(6.dp))
+-                        WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
++                    Spacer(Modifier.height(8.dp))
++                    Column(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .background(c.bgItem, RoundedCornerShape(10.dp))
++                            .padding(horizontal = 10.dp, vertical = 8.dp),
++                    ) {
++                        Text(
++                            buildString {
++                                append(zip.fileName)
++                                append(" · 命中 ${zip.matchPercent}%")
++                                if (zip.strippedLevels > 0 && zip.wrapper != null) {
++                                    append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
++                                } else {
++                                    append(" · 未剥离目录")
++                                }
++                                if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
++                            },
++                            fontSize = 10.sp, color = c.textTertiary,
++                            fontFamily = FontFamily.Monospace,
++                        )
++                        if (zip.lowConfidence) {
++                            Spacer(Modifier.height(6.dp))
++                            WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
++                        }
++                        if (zip.truncatedTree) {
++                            Spacer(Modifier.height(6.dp))
++                            WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
++                        }
+                     }
+                 }
+                 Spacer(Modifier.height(6.dp))
+@@ -465,3 +471,17 @@
+     bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0)
+     else -> "$bytes B"
+ }
++
++@Composable
++private fun SummaryChip(label: String, count: Int, color: Color) {
++    Row(
++        modifier = Modifier
++            .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
++            .padding(horizontal = 8.dp, vertical = 4.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Text(label, fontSize = 10.sp, color = color)
++        Spacer(Modifier.width(4.dp))
++        Text("$count", fontSize = 10.sp, color = color, fontWeight = FontWeight.SemiBold)
++    }
++}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt b/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+index c895e5ed223f989dcb191fbc81cd75656d2b2277..733eacac0ac8ed1947caddf34d6bf0c214ab828f 100644
+--- a/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
++++ b/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+@@ -1,10 +1,12 @@
+ package com.gitmob.android.ui.theme
+ 
+ import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.unit.dp
+ import com.gitmob.android.auth.ThemeMode
+ 
+ private val DarkColorScheme = darkColorScheme(
+@@ -51,10 +53,20 @@
+     }
+     val gmColors = if (useDark) darkGmColors else lightGmColors
+ 
++    // 全局圆角：统一按钮、弹窗、底部面板、卡片的观感
++    val gmShapes = Shapes(
++        extraSmall = RoundedCornerShape(8.dp),
++        small = RoundedCornerShape(10.dp),
++        medium = RoundedCornerShape(14.dp),
++        large = RoundedCornerShape(20.dp),
++        extraLarge = RoundedCornerShape(28.dp),
++    )
++
+     CompositionLocalProvider(LocalGmColors provides gmColors) {
+         MaterialTheme(
+             colorScheme = if (useDark) DarkColorScheme else LightColorScheme,
+             typography  = Typography,
++            shapes      = gmShapes,
+             content     = content,
+         )
+     }
+diff --git a/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt b/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
+index 1070fc904e29ea2a031143eb6ca6426adf653b1f..ebffae16690429ce47ce57c7cbb21708bc7798b8 100644
+--- a/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
++++ b/app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
+@@ -1133,13 +1133,26 @@
+         AlertDialog(
+             onDismissRequest = { shareData = null },
+             containerColor = c.bgCard,
+-            title = { Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
++            title = {
++                Row(verticalAlignment = Alignment.CenterVertically) {
++                    Icon(Icons.Default.Share, null, tint = Green, modifier = Modifier.size(18.dp))
++                    Spacer(Modifier.width(8.dp))
++                    Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold)
++                }
++            },
+             text = {
+                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    Text(
+-                        "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
+-                        fontSize = 11.sp, color = Yellow,
+-                    )
++                    Box(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .background(Yellow.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
++                            .padding(8.dp),
++                    ) {
++                        Text(
++                            "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
++                            fontSize = 11.sp, color = Yellow,
++                        )
++                    }
+                     Text(
+                         direct,
+                         fontSize = 10.sp, color = c.textTertiary,
+diff --git a/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt b/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
+index 1943a27551ed76978be8e0d0b147d2b64f741874..d8cf73d26c3e034b3be34b6e473d5518213f5a46 100644
+--- a/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
++++ b/app/src/main/java/com/gitmob/android/ui/filepicker/FilePickerScreen.kt
+@@ -1077,6 +1077,7 @@
+                                 entry = entry,
+                                 isSelected = selected[entry.path] == true,
+                                 showCheckbox = (mode == PickerMode.MULTI_FILE || mode == PickerMode.SINGLE_FILE) && !entry.isDir,
++                                singleChoice = mode == PickerMode.SINGLE_FILE,
+                                 textColor = onBg, textSecondary = onBgSecondary,
+                                 textTertiary = onBgTertiary, accentColor = accentColor, c = c,
+                                 onClick = {
+@@ -1288,7 +1289,7 @@
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+ private fun FileEntryRow(
+-    entry: FileEntry, isSelected: Boolean, showCheckbox: Boolean,
++    entry: FileEntry, isSelected: Boolean, showCheckbox: Boolean, singleChoice: Boolean = false,
+     textColor: Color, textSecondary: Color, textTertiary: Color,
+     accentColor: Color, c: GmColors,
+     onClick: () -> Unit, onLongClick: () -> Unit, onCheck: (Boolean) -> Unit,
+@@ -1334,12 +1335,24 @@
+                 tint = textTertiary, modifier = Modifier.size(14.dp))
+         }
+         if (showCheckbox) {
+-            Checkbox(
+-                checked = isSelected, onCheckedChange = onCheck,
+-                colors = CheckboxDefaults.colors(
+-                    checkedColor = accentColor, uncheckedColor = c.border),
+-                modifier = Modifier.size(20.dp),
+-            )
++            if (singleChoice) {
++                RadioButton(
++                    selected = isSelected,
++                    onClick = { if (!isSelected) onCheck(true) },
++                    colors = RadioButtonDefaults.colors(
++                        selectedColor = accentColor,
++                        unselectedColor = c.border,
++                    ),
++                    modifier = Modifier.size(20.dp),
++                )
++            } else {
++                Checkbox(
++                    checked = isSelected, onCheckedChange = onCheck,
++                    colors = CheckboxDefaults.colors(
++                        checkedColor = accentColor, uncheckedColor = c.border),
++                    modifier = Modifier.size(20.dp),
++                )
++            }
+         }
+     }
+ }

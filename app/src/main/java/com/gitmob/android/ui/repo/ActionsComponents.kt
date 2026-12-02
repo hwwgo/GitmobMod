@@ -1133,13 +1133,26 @@ fun ArtifactCard(
         AlertDialog(
             onDismissRequest = { shareData = null },
             containerColor = c.bgCard,
-            title = { Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Share, null, tint = Green, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
-                        fontSize = 11.sp, color = Yellow,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Yellow.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                            .padding(8.dp),
+                    ) {
+                        Text(
+                            "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
+                            fontSize = 11.sp, color = Yellow,
+                        )
+                    }
                     Text(
                         direct,
                         fontSize = 10.sp, color = c.textTertiary,
