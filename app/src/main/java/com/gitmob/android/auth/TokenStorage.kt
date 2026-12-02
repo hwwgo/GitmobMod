@@ -28,7 +28,6 @@ class TokenStorage(private val context: Context) {
         const val AVATAR_URL    = "avatar_url"
         const val THEME_MODE    = "theme_mode"
         const val ROOT_ENABLED  = "root_enabled"
-        const val LOCAL_REPOS   = "local_repos_json"
         const val BOOKMARKS     = "file_bookmarks_json"
         const val LOG_LEVEL     = "log_level"
         const val TAB_STEP_BACK = "tab_step_back"
@@ -62,8 +61,6 @@ class TokenStorage(private val context: Context) {
 
     val rootEnabled: Flow<Boolean> = prefs.getBooleanFlow(Keys.ROOT_ENABLED, false)
 
-    val localReposJson: Flow<String> = prefs.getStringFlow(Keys.LOCAL_REPOS, "[]").map { it!! }
-
     val logLevel: Flow<Int> = prefs.getIntFlow(Keys.LOG_LEVEL, 1) // 默认 DEBUG=1
 
     val bookmarksJson: Flow<String> = prefs.getStringFlow(Keys.BOOKMARKS, "[]").map { it!! }
@@ -88,10 +85,6 @@ class TokenStorage(private val context: Context) {
 
     suspend fun setRootEnabled(enabled: Boolean) {
         prefs.putBoolean(Keys.ROOT_ENABLED, enabled)
-    }
-
-    suspend fun saveLocalReposJson(json: String) {
-        prefs.putString(Keys.LOCAL_REPOS, json)
     }
 
     suspend fun setLogLevel(level: Int) {

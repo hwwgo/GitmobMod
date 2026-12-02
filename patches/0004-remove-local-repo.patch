@@ -1,0 +1,4555 @@
+diff --git a/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt b/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+index 6e19505dea5325d83251ac36bdb5859c4c1c12a0..a6428732c05e8cda5fd549498ca92c840b9c1b82 100644
+--- a/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
++++ b/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+@@ -33,9 +33,6 @@
+ import com.gitmob.android.ui.common.ErrorBox
+ import com.gitmob.android.ui.common.LoadingBox
+ import com.gitmob.android.ui.create.CreateRepoScreen
+-import com.gitmob.android.ui.local.LocalRepoDetailScreen
+-import com.gitmob.android.ui.local.LocalRepoListScreen
+-import com.gitmob.android.ui.local.LocalRepoViewModel
+ import com.gitmob.android.ui.filepicker.FilePickerScreen
+ import com.gitmob.android.ui.filepicker.PickerMode
+ import com.gitmob.android.ui.login.LoginScreen
+@@ -91,9 +88,6 @@
+     object RepoDetail : Route("repo/{owner}/{repo}") {
+         fun go(owner: String, repo: String) = "repo/$owner/$repo"
+     }
+-    object LocalRepoDetail : Route("local_repo/{repoId}") {
+-        fun go(repoId: String) = "local_repo/$repoId"
+-    }
+     object FileViewer : Route("file/{owner}/{repo}/{branch}?path={path}") {
+         fun go(owner: String, repo: String, path: String, branch: String) =
+             "file/$owner/$repo/$branch?path=${URLEncoder.encode(path, "UTF-8")}"
+@@ -135,8 +129,7 @@
+  
+ sealed class BottomTab(val route: String, val label: String, val icon: ImageVector) {
+     object Home     : BottomTab("tab_home",     "主页",   Icons.Default.Home)
+-    object Remote   : BottomTab("tab_remote",   "远程",   Icons.Default.Cloud)
+-    object Local    : BottomTab("tab_local",    "本地",   Icons.Default.Folder)
++    object Remote   : BottomTab("tab_remote",   "仓库",   Icons.Default.Cloud)
+     object Settings : BottomTab("tab_settings", "设置",   Icons.Default.Settings)
+ }
+  
+@@ -340,9 +333,6 @@
+         }
+  
+         composable(Route.Main.path) {
+-            // ViewModel 在这里创建，作用域是 Route.Main 的 BackStackEntry
+-            // 两个 Tab 都接收同一实例，克隆操作因此生效
+-            val localVm: LocalRepoViewModel = viewModel()
+             MainScreen(
+                 tokenStorage         = tokenStorage,
+                 currentTheme         = currentTheme,
+@@ -352,11 +342,7 @@
+                 onRepoClick          = { owner, repo ->
+                     navController.navigate(Route.RepoDetail.go(owner, repo))
+                 },
+-                onLocalRepoClick     = { repoId ->
+-                    navController.navigate(Route.LocalRepoDetail.go(repoId))
+-                },
+                 onCreateRepo = { org -> navController.navigate(Route.CreateRepo.go(org)) },
+-                localVm      = localVm,
+                 repoListVm   = repoListVm,
+                 starVm       = starVm,
+                 onUserClick  = { login ->
+@@ -758,19 +744,6 @@
+             }
+         }
+  
+-        composable(
+-            route = "local_repo/{repoId}",
+-            arguments = listOf(
+-                navArgument("repoId") { type = NavType.StringType },
+-            ),
+-        ) { back ->
+-            val repoId = back.arguments?.getString("repoId") ?: ""
+-            LocalRepoDetailScreen(
+-                repoId = repoId,
+-                onBack = { navController.popBackStack() },
+-            )
+-        }
+- 
+         composable(Route.Search.path) {
+             SearchScreen(
+                 onBack = { navController.popBackStack() },
+@@ -904,7 +877,6 @@
+         ) { backStackEntry ->
+             val login = backStackEntry.arguments?.getString("login") ?: ""
+             val context = androidx.compose.ui.platform.LocalContext.current
+-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
+             
+             LogManager.d("NavGraph", "进入用户仓库列表页面，login=$login")
+             
+@@ -927,7 +899,6 @@
+                     navController.navigate(Route.RepoDetail.go(owner, repo))
+                 },
+                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
+-                onCloneRepo = { url -> localVm.startClone(url) },
+                 onBack = { navController.popBackStack() },
+                 vm = repoListVm,
+                 starVm = starVm,
+@@ -942,7 +913,6 @@
+         ) { backStackEntry ->
+             val login = backStackEntry.arguments?.getString("login") ?: ""
+             val context = androidx.compose.ui.platform.LocalContext.current
+-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
+             
+             LogManager.d("NavGraph", "进入用户星标列表页面，login=$login")
+             
+@@ -965,7 +935,6 @@
+                     navController.navigate(Route.RepoDetail.go(owner, repo))
+                 },
+                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
+-                onCloneRepo = { url -> localVm.startClone(url) },
+                 onBack = { navController.popBackStack() },
+                 vm = repoListVm,
+                 starVm = starVm,
+@@ -980,7 +949,6 @@
+         ) { backStackEntry ->
+             val login = backStackEntry.arguments?.getString("login") ?: ""
+             val context = androidx.compose.ui.platform.LocalContext.current
+-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
+             
+             LogManager.d("NavGraph", "进入用户组织列表页面，login=$login")
+             
+@@ -1007,7 +975,6 @@
+                     navController.navigate(Route.RepoDetail.go(owner, repo))
+                 },
+                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
+-                onCloneRepo = { url -> localVm.startClone(url) },
+                 onBack = { navController.popBackStack() },
+                 vm = repoListVm,
+                 starVm = starVm,
+@@ -1027,9 +994,7 @@
+     onThemeChange: (ThemeMode) -> Unit,
+     onNavigateToSettings: () -> Unit,
+     onRepoClick: (String, String) -> Unit,
+-    onLocalRepoClick: (String) -> Unit,
+     onCreateRepo: (org: String?) -> Unit,
+-    localVm: LocalRepoViewModel,
+     onLogout: (forceReauth: Boolean) -> Unit,
+     onUserClick: (String) -> Unit,
+     repoListVm: com.gitmob.android.ui.repos.RepoListViewModel,
+@@ -1040,19 +1005,17 @@
+     onSettingsTabClick: () -> Unit = {},
+ ) {
+     val c = LocalGmColors.current
+-    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Local, BottomTab.Settings)
++    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Settings)
+     val tabNavController = rememberNavController()
+     val navBackStack by tabNavController.currentBackStackEntryAsState()
+     val currentRoute = navBackStack?.destination?.route
+- 
++
+     // 共享的 ViewModel 从外部传入
+     val repoListState by repoListVm.state.collectAsState()
+- 
+-    // 当 targetUserLogin 不为 null 时自动切换到 Remote Tab（从 UserProfile 页面点击返回的情况）
+-    // 但不应该在用户查看其他用户仓库列表时触发
++
++    // 当 targetUserLogin 不为 null 时自动切换到仓库 Tab（从 UserProfile 页面点击返回的情况）
+     LaunchedEffect(repoListState.targetUserLogin) {
+-        // 只有在当前路由是Home或其他非用户仓库页面时才切换到Remote Tab
+-        if (repoListState.targetUserLogin != null && 
++        if (repoListState.targetUserLogin != null &&
+             currentRoute != BottomTab.Remote.route &&
+             currentRoute != Route.UserRepos.path &&
+             currentRoute != Route.UserStarred.path &&
+@@ -1063,8 +1026,8 @@
+             }
+         }
+     }
+- 
+-    /** 切换到 Remote Tab 并可选地执行额外操作 */
++
++    /** 切换到仓库 Tab 并可选地执行额外操作 */
+     fun navigateToRemote(extra: () -> Unit = {}) {
+         extra()
+         tabNavController.navigate(BottomTab.Remote.route) {
+@@ -1072,29 +1035,10 @@
+             launchSingleTop = true; restoreState = true
+         }
+     }
+- 
++
+     // 用 Column 替代 Scaffold：避免嵌套 Scaffold 造成 bottomBar insets 重复
+     Column(modifier = Modifier.fillMaxSize()) {
+- 
+-        // 观察共享 VM 的克隆状态，在此层级弹出文件选择器
+-        val vmState by localVm.state.collectAsState()
+-        val vmBookmarks by localVm.customBookmarks.collectAsState()
+-        
+-        var showNewProjectPicker by remember { mutableStateOf(false) }
+-        var newProjectPickerSession by remember { mutableIntStateOf(0) }
+-        var newProjectParentDir by remember { mutableStateOf("") }
+-        var newProjectDialog by remember { mutableStateOf(false) }
+-        var newProjectName by remember { mutableStateOf("") }
+- 
+-        // 上部内容区域（Tab 页面各自有自己的 Scaffold + TopAppBar）
+-        // picker 仅在其所属 tab 激活时渲染；切走时视觉消失但 rememberSaveable 保留路径状态；切回自动恢复
+-        val isOnLocalTab  = currentRoute == BottomTab.Local.route
+-        val isOnRemoteTab = currentRoute == BottomTab.Remote.route
+- 
+-        // SaveableStateHolder：Navigation Compose 内部保留各 Tab 状态所用的同一机制
+-        // 让被条件移出 composition 的 FilePickerScreen 在重新进入时恢复所有 rememberSaveable 状态
+-        val pickerStateHolder = rememberSaveableStateHolder()
+- 
++
+         Box(modifier = Modifier.weight(1f)) {
+             NavHost(
+                 navController = tabNavController,
+@@ -1113,21 +1057,21 @@
+                         },
+                         onRepoClick     = onRepoClick,
+                         onReposClick    = {
+-                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到 Remote Tab
+-                            navigateToRemote { 
++                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到仓库 Tab
++                            navigateToRemote {
+                                 starVm.exitStarMode()
+-                                repoListVm.resetToCurrentUser() 
++                                repoListVm.resetToCurrentUser()
+                             }
+                         },
+                         onStarredClick  = {
+-                            // 激活星标模式，再跳转到 Remote Tab
+-                            navigateToRemote { 
++                            // 激活星标模式，再跳转到仓库 Tab
++                            navigateToRemote {
+                                 repoListVm.resetToCurrentUser()
+-                                starVm.toggleStarMode() 
++                                starVm.toggleStarMode()
+                             }
+                         },
+                         onOrgClick      = { org, orgs ->
+-                            // 切换到对应组织上下文，再跳转到 Remote Tab
++                            // 切换到对应组织上下文，再跳转到仓库 Tab
+                             navigateToRemote {
+                                 repoListVm.setUserOrgs(orgs)
+                                 repoListVm.switchContext(
+@@ -1148,18 +1092,9 @@
+                             val org = repoListState.currentContext?.login
+                             onCreateRepo(org)
+                         },
+-                        onCloneRepo    = { url -> localVm.startClone(url) },
+                         vm             = repoListVm,
+                         starVm         = starVm,
+                         onSearchClick  = onSearchClick,
+-                    )
+-                }
+-                composable(BottomTab.Local.route) {
+-                    LocalRepoListScreen(
+-                        rootEnabled = rootEnabled, 
+-                        vm = localVm,
+-                        onShowNewProjectPicker = { showNewProjectPicker = true },
+-                        onRepoClick = { repoId -> onLocalRepoClick(repoId) }
+                     )
+                 }
+                 composable(BottomTab.Settings.route) {
+@@ -1192,117 +1127,8 @@
+                     )
+                 }
+             }
+- 
+-            // ── 本地 tab 的 picker 覆盖层（仅本地 tab 激活时渲染）──────────────
+-            if (isOnLocalTab) {
+-                if (vmState.showFilePicker) {
+-                    // SaveableStateProvider 为 FilePickerScreen 内部的 rememberSaveable 提供持久化 registry
+-                    // 即使 Composable 从 composition 中移除，状态也被 holder 保留，重新进入时恢复
+-                    pickerStateHolder.SaveableStateProvider("local_file_picker_${vmState.filePickerSessionId}") {
+-                        FilePickerScreen(
+-                            title = "导入本地目录",
+-                            mode = PickerMode.DIRECTORY,
+-                            detectGitRepos = true,
+-                            rootEnabled = rootEnabled,
+-                            customBookmarks = vmBookmarks,
+-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
+-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
+-                            onConfirm = { path, _ -> localVm.importDirectory(path) },
+-                            onDismiss = localVm::hideFilePicker,
+-                        )
+-                    }
+-                }
+-                if (showNewProjectPicker) {
+-                    pickerStateHolder.SaveableStateProvider("local_new_project_picker_$newProjectPickerSession") {
+-                        FilePickerScreen(
+-                            title = "选择项目父目录",
+-                            mode = PickerMode.DIRECTORY,
+-                            rootEnabled = rootEnabled,
+-                            customBookmarks = vmBookmarks,
+-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
+-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
+-                            onConfirm = { path, _ ->
+-                                newProjectParentDir = path
+-                                showNewProjectPicker = false
+-                                newProjectPickerSession++
+-                                newProjectDialog = true
+-                            },
+-                            onDismiss = {
+-                                showNewProjectPicker = false
+-                                newProjectPickerSession++
+-                            },
+-                        )
+-                    }
+-                }
+-            }
+- 
+-            // ── 远程 tab 的 clone picker（仅远程 tab 激活时渲染）──────────────
+-            if (isOnRemoteTab) {
+-                if (vmState.showClonePicker) {
+-                    pickerStateHolder.SaveableStateProvider("remote_clone_picker_${vmState.clonePickerSessionId}") {
+-                        FilePickerScreen(
+-                            title = "选择克隆目标目录",
+-                            mode = PickerMode.DIRECTORY,
+-                            rootEnabled = rootEnabled,
+-                            customBookmarks = vmBookmarks,
+-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
+-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
+-                            onConfirm = { path, _ ->
+-                                localVm.hideClonePicker()
+-                                val targetPath = if (path.endsWith("/")) path else "$path"
+-                                localVm.cloneRepo(vmState.pendingCloneUrl, targetPath)
+-                            },
+-                            onDismiss = localVm::hideClonePicker,
+-                        )
+-                    }
+-                }
+-            }
+-            
+-            // 新建项目对话框
+-            val c = LocalGmColors.current
+-            if (newProjectDialog) {
+-                AlertDialog(
+-                    onDismissRequest = { newProjectDialog = false },
+-                    containerColor = c.bgCard,
+-                    title = { Text("新建本地项目", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+-                    text = {
+-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+-                            Text("父目录：$newProjectParentDir",
+-                                fontSize = 11.sp, color = c.textTertiary, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+-                            OutlinedTextField(
+-                                value = newProjectName, onValueChange = { newProjectName = it },
+-                                singleLine = true, modifier = Modifier.fillMaxWidth(),
+-                                label = { Text("项目名称") },
+-                                placeholder = { Text("my-project", color = c.textTertiary) },
+-                                colors = OutlinedTextFieldDefaults.colors(
+-                                    focusedBorderColor = Coral, unfocusedBorderColor = c.border,
+-                                    focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
+-                                    focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
+-                                    focusedLabelColor = Coral, unfocusedLabelColor = c.textTertiary,
+-                                ),
+-                            )
+-                        }
+-                    },
+-                    confirmButton = {
+-                        Button(
+-                            onClick = {
+-                                if (newProjectName.isNotBlank()) {
+-                                    localVm.createLocalProject(newProjectParentDir, newProjectName)
+-                                    newProjectDialog = false
+-                                    newProjectName = ""
+-                                }
+-                            },
+-                            enabled = newProjectName.isNotBlank(),
+-                            colors = ButtonDefaults.buttonColors(containerColor = Coral),
+-                        ) { Text("创建 & Init") }
+-                    },
+-                    dismissButton = {
+-                        TextButton(onClick = { newProjectDialog = false }) { Text("取消", color = c.textSecondary) }
+-                    },
+-                )
+-            }
+-        }
+- 
++        }
++
+         // 底部导航栏（固定在 Column 底部，不参与 Scaffold inset 计算）
+         NavigationBar(
+             containerColor = c.bgCard,
+@@ -1313,33 +1139,12 @@
+                 NavigationBarItem(
+                     selected = currentRoute == tab.route,
+                     onClick = {
+-                        val localPickerOpen  = vmState.showFilePicker || showNewProjectPicker
+-                        val remotePickerOpen = vmState.showClonePicker
+- 
+-                        when {
+-                            // 点的是当前本地 tab 且本地 picker 开着 → 关闭 picker，不导航
+-                            tab.route == BottomTab.Local.route
+-                                && currentRoute == BottomTab.Local.route
+-                                && localPickerOpen -> {
+-                                localVm.hideFilePicker()
+-                                showNewProjectPicker = false
++                        tabNavController.navigate(tab.route) {
++                            popUpTo(tabNavController.graph.startDestinationId) {
++                                saveState = true
+                             }
+-                            // 点的是当前远程 tab 且远程 clone picker 开着 → 关闭 picker，不导航
+-                            tab.route == BottomTab.Remote.route
+-                                && currentRoute == BottomTab.Remote.route
+-                                && remotePickerOpen -> {
+-                                localVm.hideClonePicker()
+-                            }
+-                            // 其余（点其他 tab、无 picker）→ 正常导航，picker 状态由 rememberSaveable 保留
+-                            else -> {
+-                                tabNavController.navigate(tab.route) {
+-                                    popUpTo(tabNavController.graph.startDestinationId) {
+-                                        saveState = true
+-                                    }
+-                                    launchSingleTop = true
+-                                    restoreState = true
+-                                }
+-                            }
++                            launchSingleTop = true
++                            restoreState = true
+                         }
+                     },
+                     icon = { Icon(tab.icon, null) },
+@@ -1356,7 +1161,7 @@
+         }
+     }
+ }
+- 
++
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+ fun FileViewerScreen(
+diff --git a/app/src/main/java/com/gitmob/android/ui/repos/RepoListScreen.kt b/app/src/main/java/com/gitmob/android/ui/repos/RepoListScreen.kt
+index 5f053d3805b8cd73d2377ef289c6689e54f1456e..a0907bc103a72b983ed991325d00b2e90274f670 100644
+--- a/app/src/main/java/com/gitmob/android/ui/repos/RepoListScreen.kt
++++ b/app/src/main/java/com/gitmob/android/ui/repos/RepoListScreen.kt
+@@ -53,7 +53,6 @@
+ fun RepoListScreen(
+     onRepoClick: (String, String) -> Unit,
+     onCreateRepo: () -> Unit,
+-    onCloneRepo: (String) -> Unit = {},
+     onBack: () -> Unit = {},
+     vm: RepoListViewModel = viewModel(),
+     starVm: StarListViewModel = viewModel(),
+@@ -447,7 +446,6 @@
+                                         onDelete = { vm.deleteRepo(repo.owner.login, repo.name) },
+                                         onRename = { newName -> vm.renameRepo(repo.owner.login, repo.name, newName) },
+                                         onEdit = { desc, site, topics -> vm.editRepo(repo.owner.login, repo.name, desc, site, topics) },
+-                                        onClone = { url -> onCloneRepo(url) },
+                                         c = c,
+                                         canManage = listPermission.canManageRepos,
+                                         onForkedRepoClick = { owner, name -> onRepoClick(owner, name) },
+@@ -784,7 +782,6 @@
+     onDelete: () -> Unit,
+     onRename: (String) -> Unit,
+     onEdit: (String, String, List<String>) -> Unit,
+-    onClone: (String) -> Unit,
+     c: GmColors,
+     canManage: Boolean = true,
+     onForkedRepoClick: ((String, String) -> Unit)? = null,
+@@ -833,7 +830,6 @@
+             onEdit   = if (canManage) { { showEditDialog = true } } else null,
+             onArchive = if (canManage) onArchive else null,
+             onUnarchive = if (canManage) onUnarchive else null,
+-            onClone  = { onClone(repo.cloneUrl) },
+             c = c,
+             onForkedRepoClick = onForkedRepoClick,
+         )
+@@ -875,7 +871,6 @@
+     onEdit: (() -> Unit)?,
+     onArchive: (() -> Unit)?,
+     onUnarchive: (() -> Unit)?,
+-    onClone: () -> Unit,
+     c: GmColors,
+     extraActions: @Composable (() -> Unit)? = null,
+     onForkedRepoClick: ((String, String) -> Unit)? = null,
+@@ -983,11 +978,6 @@
+                             onClick = { showMenu = false; showArchiveDialog = true },
+                         )
+                     }
+-                    DropdownMenuItem(
+-                        text = { Text("克隆到本地", fontSize = 14.sp, color = c.textPrimary) },
+-                        leadingIcon = { Icon(Icons.Default.Download, null, tint = BlueColor, modifier = Modifier.size(16.dp)) },
+-                        onClick = { onClone(); showMenu = false },
+-                    )
+                     DropdownMenuItem(
+                         text = { Text("复制 SSH 地址", fontSize = 14.sp, color = c.textPrimary) },
+                         leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = c.textSecondary, modifier = Modifier.size(16.dp)) },
+diff --git a/app/src/main/java/com/gitmob/android/auth/TokenStorage.kt b/app/src/main/java/com/gitmob/android/auth/TokenStorage.kt
+index 1bcf66e4662944e3f968ddb0f0df5f9af8a5a411..7d75d6ec0898b9dbdb8d3fd1cfe34483e2a5d505 100644
+--- a/app/src/main/java/com/gitmob/android/auth/TokenStorage.kt
++++ b/app/src/main/java/com/gitmob/android/auth/TokenStorage.kt
+@@ -28,7 +28,6 @@
+         const val AVATAR_URL    = "avatar_url"
+         const val THEME_MODE    = "theme_mode"
+         const val ROOT_ENABLED  = "root_enabled"
+-        const val LOCAL_REPOS   = "local_repos_json"
+         const val BOOKMARKS     = "file_bookmarks_json"
+         const val LOG_LEVEL     = "log_level"
+         const val TAB_STEP_BACK = "tab_step_back"
+@@ -62,8 +61,6 @@
+ 
+     val rootEnabled: Flow<Boolean> = prefs.getBooleanFlow(Keys.ROOT_ENABLED, false)
+ 
+-    val localReposJson: Flow<String> = prefs.getStringFlow(Keys.LOCAL_REPOS, "[]").map { it!! }
+-
+     val logLevel: Flow<Int> = prefs.getIntFlow(Keys.LOG_LEVEL, 1) // 默认 DEBUG=1
+ 
+     val bookmarksJson: Flow<String> = prefs.getStringFlow(Keys.BOOKMARKS, "[]").map { it!! }
+@@ -88,10 +85,6 @@
+ 
+     suspend fun setRootEnabled(enabled: Boolean) {
+         prefs.putBoolean(Keys.ROOT_ENABLED, enabled)
+-    }
+-
+-    suspend fun saveLocalReposJson(json: String) {
+-        prefs.putString(Keys.LOCAL_REPOS, json)
+     }
+ 
+     suspend fun setLogLevel(level: Int) {
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index a4248fe31e7d46e42e71e4024a2e37d303654cbc..d4625a7868feb1eeb39129a88c8835e214091c73 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -177,9 +177,7 @@
+     implementation(libs.coil.network.okhttp)
+     implementation(libs.coil.svg)
+     implementation(libs.kotlinx.coroutines.android)
+-    // JGit：纯 Java Git 实现，无需外部 git 可执行文件
+-    implementation(libs.jgit)
+-    implementation(libs.jgit.apache.http)
++    // 自定义构建：已移除“本地仓库”功能，不再依赖 JGit（体积更小）
+     // Jackson YAML：用于解析 GitHub Actions workflow YAML 文件
+     implementation(libs.jackson.dataformat.yaml)
+     implementation(libs.jackson.module.kotlin)
+diff --git a/app/src/main/java/com/gitmob/android/local/GitRunner.kt b/app/src/main/java/com/gitmob/android/local/GitRunner.kt
+deleted file mode 100644
+index 42b103e267340b8418ad864062dc6f9891aca4e5..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/local/GitRunner.kt
++++ /dev/null
+@@ -1,1147 +0,0 @@
+-package com.gitmob.android.local
+-
+-import com.gitmob.android.util.LogManager
+-import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.withContext
+-import org.eclipse.jgit.api.Git
+-import org.eclipse.jgit.api.ResetCommand
+-import org.eclipse.jgit.api.Status
+-import org.eclipse.jgit.api.errors.EmptyCommitException
+-import org.eclipse.jgit.api.errors.NoHeadException
+-import org.eclipse.jgit.diff.DiffFormatter
+-import org.eclipse.jgit.diff.RawTextComparator
+-import org.eclipse.jgit.lib.ConfigConstants
+-import org.eclipse.jgit.lib.ObjectId
+-import org.eclipse.jgit.lib.ObjectReader
+-import org.eclipse.jgit.lib.PersonIdent
+-import org.eclipse.jgit.lib.RepositoryBuilder
+-import org.eclipse.jgit.revwalk.RevWalk
+-import org.eclipse.jgit.storage.file.FileBasedConfig
+-import org.eclipse.jgit.storage.file.FileRepositoryBuilder
+-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
+-import org.eclipse.jgit.treewalk.CanonicalTreeParser
+-import org.eclipse.jgit.util.FS
+-import org.eclipse.jgit.util.SystemReader
+-import java.io.ByteArrayOutputStream
+-import java.io.File
+-import java.text.SimpleDateFormat
+-import java.util.*
+-
+-/**
+- * 本地 Git 操作封装 —— 基于 JGit（纯 Java 实现，无需外部 git 可执行文件）
+- *
+- * ▸ 所有耗时操作均在 Dispatchers.IO 执行
+- * ▸ Git 对象使用 use {} 确保资源正确释放
+- * ▸ 统一返回 GitResult，调用方通过 .success / .error 判断结果
+- */
+-object GitRunner {
+-
+-    private const val TAG = "GitRunner"
+-
+-    /** 所有操作都基于 JGit，始终可用 */
+-    val isGitAvailable: Boolean get() = true
+-
+-    data class GitResult(
+-        val success: Boolean,
+-        val output: List<String> = emptyList(),
+-        val error: String = "",
+-    )
+-
+-    /**
+-     * 变更文件信息
+-     */
+-    data class ChangedFile(
+-        val path: String,           // 文件路径
+-        val status: FileStatus,     // 文件状态
+-    )
+-
+-    /**
+-     * 文件状态枚举
+-     */
+-    enum class FileStatus(val code: String) {
+-        MODIFIED("M"),          // 修改
+-        ADDED("A"),             // 新增
+-        REMOVED("D"),           // 删除
+-        CHANGED("C"),           // 变更（与modified类似）
+-        UNTRACKED("?"),         // 未跟踪
+-        MISSING("!"),           // 缺失
+-        CONFLICTING("U"),       // 冲突
+-        STAGED("S"),            // 已暂存
+-    }
+-    
+-    /**
+-     * 冲突检测结果
+-     */
+-    data class ConflictCheckResult(
+-        val hasLocalChanges: Boolean,           // 本地有未提交的变更
+-        val hasRemoteChanges: Boolean,          // 远程有新的变更
+-        val localCommitsAhead: Int,             // 本地领先远程的提交数
+-        val remoteCommitsAhead: Int,            // 远程领先本地的提交数
+-        val isConflicting: Boolean,              // 是否有冲突（双方都有变更）
+-    )
+-
+-    /**
+-     * 提交历史信息
+-     */
+-    data class CommitInfo(
+-        val sha: String,        // 完整SHA
+-        val shortSha: String,   // 短SHA（7位）
+-        val message: String,    // 提交信息
+-        val author: String,     // 作者
+-        val authorEmail: String, // 作者邮箱
+-        val time: Date,         // 提交时间
+-    )
+-
+-    /**
+-     * 仓库状态统计信息
+-     */
+-    data class RepoStatusStats(
+-        val modifiedCount: Int,  // 修改的文件数
+-        val addedCount: Int,     // 新增的文件数
+-        val removedCount: Int,   // 删除的文件数
+-        val stagedCount: Int,    // 已暂存的文件数
+-    )
+-
+-    /**
+-     * 分支信息
+-     */
+-    data class BranchInfo(
+-        val name: String,       // 分支名称
+-        val isCurrent: Boolean, // 是否是当前分支
+-        val isRemote: Boolean,  // 是否是远程分支
+-    )
+-
+-    // ─── 仓库探测 ──────────────────────────────────────────────────────────
+-
+-    suspend fun isGitRepo(path: String): Boolean = withContext(Dispatchers.IO) {
+-        try {
+-            File(path, ".git").exists().also {
+-                if (it) LogManager.d(TAG, "isGitRepo($path) = true")
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "isGitRepo 异常", e); false
+-        }
+-    }
+-
+-    // ─── git init ──────────────────────────────────────────────────────────
+-
+-    suspend fun init(path: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            val dir = File(path).also { it.mkdirs() }
+-            Git.init().setDirectory(dir).setInitialBranch("main").call().use {
+-                LogManager.i(TAG, "init 成功: $path")
+-                GitResult(true, listOf("Initialized empty Git repository in $path/.git/"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "init 失败", e)
+-            GitResult(false, error = e.message ?: "init 失败")
+-        }
+-    }
+-
+-    // ─── git add ────────────────────────────────────────────────────────
+-
+-    /**
+-     * 暂存所有变更
+-     */
+-    suspend fun addAll(path: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                
+-                status.added.forEach { git.add().addFilepattern(it).call() }
+-                status.changed.forEach { git.add().addFilepattern(it).call() }
+-                status.modified.forEach { git.add().addFilepattern(it).call() }
+-                status.uncommittedChanges.forEach { git.add().addFilepattern(it).call() }
+-                status.untracked.forEach { git.add().addFilepattern(it).call() }
+-                status.missing.forEach { git.rm().addFilepattern(it).call() }
+-                
+-                LogManager.d(TAG, "addAll 成功: $path")
+-                GitResult(true, listOf("已暂存所有变更"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "addAll 失败", e)
+-            GitResult(false, error = e.message ?: "addAll 失败")
+-        }
+-    }
+-
+-    /**
+-     * 暂存单个文件
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide#AddCommand_.28git-add.29
+-     */
+-    suspend fun addFile(path: String, filePath: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.add().addFilepattern(filePath).call()
+-                LogManager.d(TAG, "add 成功: $filePath")
+-                GitResult(true, listOf("已暂存: $filePath"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "add 失败", e)
+-            GitResult(false, error = e.message ?: "add 失败")
+-        }
+-    }
+-
+-    /**
+-     * 取消暂存文件
+-     */
+-    suspend fun unstageFile(path: String, filePath: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.reset().addPath(filePath).call()
+-                LogManager.d(TAG, "unstage 成功: $filePath")
+-                GitResult(true, listOf("已取消暂存: $filePath"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "unstage 失败", e)
+-            GitResult(false, error = e.message ?: "unstage 失败")
+-        }
+-    }
+-
+-    // ─── git commit ───────────────────────────────────────────────────────
+-
+-    suspend fun commit(
+-        path: String,
+-        message: String,
+-        authorName: String,
+-        authorEmail: String,
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val author = PersonIdent(authorName, authorEmail)
+-                val commit = git.commit()
+-                    .setMessage(message)
+-                    .setAuthor(author)
+-                    .setCommitter(author)
+-                    .setAllowEmpty(false)
+-                    .call()
+-                val sha = commit.name.take(7)
+-                LogManager.i(TAG, "commit 成功: $sha $message (作者: $authorName <$authorEmail>)")
+-                GitResult(true, listOf("[main $sha] $message"))
+-            }
+-        } catch (e: EmptyCommitException) {
+-            LogManager.d(TAG, "nothing to commit")
+-            GitResult(true, listOf("nothing to commit"), "nothing to commit")
+-        } catch (e: NoHeadException) {
+-            // 首次提交没有 HEAD，也属于正常
+-            LogManager.d(TAG, "NoHeadException（首次提交）")
+-            GitResult(true, listOf("initial commit"))
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "commit 失败", e)
+-            GitResult(false, error = e.message ?: "commit 失败")
+-        }
+-    }
+-
+-    // ─── git push ─────────────────────────────────────────────────────────
+-
+-    /**
+-     * 推送到远程仓库
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide#PushCommand_.28git-push.29
+-     */
+-    suspend fun push(
+-        path: String,
+-        remoteUrl: String,
+-        branch: String,
+-        token: String,
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val creds = tokenCredentials(token)
+-
+-                val results = git.push()
+-                    .setRemote("origin")
+-                    .setPushAll()
+-                    .setCredentialsProvider(creds)
+-                    .setForce(false)
+-                    .call()
+-
+-                val msgs = results.flatMap { res ->
+-                    res.remoteUpdates.map { update ->
+-                        "${update.remoteName}: ${update.status}"
+-                    }
+-                }
+-                LogManager.i(TAG, "push 成功: $branch")
+-                GitResult(true, msgs.ifEmpty { listOf("推送成功") })
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "push 失败", e)
+-            GitResult(false, error = friendlyError(e))
+-        }
+-    }
+-
+-    /**
+-     * 强制推送到远程仓库
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide#PushCommand_.28git-push.29
+-     */
+-    suspend fun forcePush(
+-        path: String,
+-        remoteUrl: String,
+-        branch: String,
+-        token: String,
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val creds = tokenCredentials(token)
+-
+-                val results = git.push()
+-                    .setRemote("origin")
+-                    .setPushAll()
+-                    .setCredentialsProvider(creds)
+-                    .setForce(true)
+-                    .call()
+-
+-                val msgs = results.flatMap { res ->
+-                    res.remoteUpdates.map { update ->
+-                        "${update.remoteName}: ${update.status}"
+-                    }
+-                }
+-                LogManager.i(TAG, "force push 成功: $branch")
+-                GitResult(true, msgs.ifEmpty { listOf("强制推送成功") })
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "force push 失败", e)
+-            GitResult(false, error = friendlyError(e))
+-        }
+-    }
+-
+-    // ─── git pull ─────────────────────────────────────────────────────────
+-
+-    /**
+-     * 从远程拉取
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide#PullCommand_.28git-pull.29
+-     */
+-    suspend fun pull(
+-        path: String,
+-        token: String,
+-        branch: String = "HEAD",
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val result = git.pull()
+-                    .setRemote("origin")
+-                    .setCredentialsProvider(tokenCredentials(token))
+-                    .call()
+-
+-                if (result.isSuccessful) {
+-                    LogManager.i(TAG, "pull 成功")
+-                    GitResult(true, listOf("pull 成功"))
+-                } else {
+-                    val msg = result.mergeResult?.toString() ?: "pull 失败"
+-                    GitResult(false, error = msg)
+-                }
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "pull 失败", e)
+-            GitResult(false, error = friendlyError(e))
+-        }
+-    }
+-
+-    /**
+-     * 强制拉取（会覆盖本地更改）
+-     * 使用 reset --hard 配合 fetch
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun forcePull(
+-        path: String,
+-        token: String,
+-        branch: String,
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                // 先 fetch
+-                git.fetch()
+-                    .setRemote("origin")
+-                    .setCredentialsProvider(tokenCredentials(token))
+-                    .call()
+-
+-                // 然后 reset --hard
+-                git.reset()
+-                    .setMode(ResetCommand.ResetType.HARD)
+-                    .setRef("origin/$branch")
+-                    .call()
+-
+-                // 重新 checkout 到当前分支
+-                git.checkout()
+-                    .setName(branch)
+-                    .call()
+-
+-                LogManager.i(TAG, "force pull 成功")
+-                GitResult(true, listOf("强制拉取成功，本地已重置为远程状态"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "force pull 失败", e)
+-            GitResult(false, error = friendlyError(e))
+-        }
+-    }
+-
+-    // ─── git clone ────────────────────────────────────────────────────────
+-
+-    suspend fun clone(
+-        url: String,
+-        targetDir: String,
+-        token: String,
+-        useRoot: Boolean = false,   // JGit 原生实现，无需 root
+-    ): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            val dir = File(targetDir)
+-            dir.mkdirs()
+-
+-            LogManager.i(TAG, "clone 开始: ${sanitizeUrl(url)} → $targetDir")
+-
+-            Git.cloneRepository()
+-                .setURI(url)
+-                .setDirectory(dir)
+-                .setCredentialsProvider(tokenCredentials(token))
+-                .setCloneAllBranches(false)
+-                .setProgressMonitor(LogProgressMonitor())
+-                .call()
+-                .use { git ->
+-                    val repo = git.repository
+-                    val config = repo.config
+-                    
+-                    val originalUrl = config.getString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin", ConfigConstants.CONFIG_KEY_URL)
+-                    if (originalUrl != null) {
+-                        val cleanUrl = sanitizeUrl(originalUrl).replace("https://***@", "https://")
+-                        config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin", ConfigConstants.CONFIG_KEY_URL, cleanUrl)
+-                        config.save()
+-                    }
+-                    
+-                    LogManager.i(TAG, "clone 成功: $targetDir")
+-                    GitResult(true, listOf("克隆成功：$targetDir"))
+-                }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "clone 失败", e)
+-            GitResult(false, error = friendlyError(e))
+-        }
+-    }
+-
+-    // ─── git reset ────────────────────────────────────────────────────────
+-
+-    suspend fun reset(path: String, sha: String, mode: String = "mixed"): GitResult =
+-        withContext(Dispatchers.IO) {
+-            try {
+-                openGit(path).use { git ->
+-                    val resetType = when (mode.lowercase()) {
+-                        "soft"  -> ResetCommand.ResetType.SOFT
+-                        "hard"  -> ResetCommand.ResetType.HARD
+-                        else    -> ResetCommand.ResetType.MIXED
+-                    }
+-                    git.reset().setMode(resetType).setRef(sha).call()
+-                    LogManager.i(TAG, "reset --$mode $sha 成功")
+-                    GitResult(true, listOf("reset --$mode ${sha.take(7)} 成功"))
+-                }
+-            } catch (e: Exception) {
+-                LogManager.e(TAG, "reset 失败", e)
+-                GitResult(false, error = e.message ?: "reset 失败")
+-            }
+-        }
+-
+-    // ─── 查询操作 ─────────────────────────────────────────────────────────
+-
+-    /**
+-     * 获取当前分支名称
+-     */
+-    suspend fun currentBranch(path: String): String? = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.repository.branch.also { LogManager.d(TAG, "branch: $it") }
+-            }
+-        } catch (e: Exception) { LogManager.w(TAG, "currentBranch 异常", e); null }
+-    }
+-
+-    /**
+-     * 获取最后一次提交信息
+-     */
+-    suspend fun lastCommitMsg(path: String): String? = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val repo = git.repository
+-                val headId = repo.resolve("HEAD") ?: return@withContext null
+-                RevWalk(repo).use { walk ->
+-                    val commit = walk.parseCommit(headId)
+-                    val sha = commit.name.take(7)
+-                    val msg = commit.shortMessage
+-                    "$sha $msg"
+-                }
+-            }
+-        } catch (e: Exception) { LogManager.w(TAG, "lastCommitMsg 异常", e); null }
+-    }
+-
+-    /**
+-     * 获取远程URL
+-     */
+-    suspend fun remoteUrl(path: String): String? = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val url = git.repository.config
+-                    .getString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin",
+-                        ConfigConstants.CONFIG_KEY_URL)
+-                if (url != null) sanitizeUrl(url) else null
+-            }
+-        } catch (e: Exception) { null }
+-    }
+-
+-    /**
+-     * 获取仓库的状态信息（包括所有变更文件）
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide#Porcelain_API
+-     */
+-    suspend fun getStatus(path: String): Status? = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.status().call()
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getStatus 异常", e)
+-            null
+-        }
+-    }
+-
+-    /**
+-     * 获取所有变更文件列表
+-     */
+-    suspend fun getChangedFiles(path: String): List<ChangedFile> = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                val files = mutableListOf<ChangedFile>()
+-                
+-                // 已暂存的文件
+-                status.added.forEach { files.add(ChangedFile(it, FileStatus.STAGED)) }
+-                status.changed.forEach { files.add(ChangedFile(it, FileStatus.STAGED)) }
+-                status.removed.forEach { files.add(ChangedFile(it, FileStatus.STAGED)) }
+-                
+-                // 未暂存的修改
+-                status.modified.forEach { 
+-                    if (!files.any { f -> f.path == it }) {
+-                        files.add(ChangedFile(it, FileStatus.MODIFIED))
+-                    }
+-                }
+-                status.uncommittedChanges.forEach { 
+-                    if (!files.any { f -> f.path == it }) {
+-                        files.add(ChangedFile(it, FileStatus.MODIFIED))
+-                    }
+-                }
+-                
+-                // 未跟踪文件
+-                status.untracked.forEach { files.add(ChangedFile(it, FileStatus.UNTRACKED)) }
+-                
+-                // 缺失文件
+-                status.missing.forEach { files.add(ChangedFile(it, FileStatus.MISSING)) }
+-                
+-                // 冲突文件
+-                status.conflicting.forEach { files.add(ChangedFile(it, FileStatus.CONFLICTING)) }
+-                
+-                files
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getChangedFiles 异常", e)
+-            emptyList()
+-        }
+-    }
+-
+-    /**
+-     * 获取仓库状态统计
+-     */
+-    suspend fun getRepoStatusStats(path: String): RepoStatusStats = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                
+-                var modifiedCount = 0
+-                var addedCount = 0
+-                var removedCount = 0
+-                var stagedCount = 0
+-                
+-                // 已暂存的文件
+-                stagedCount += status.added.size + status.changed.size + status.removed.size
+-                
+-                // 未暂存的修改
+-                modifiedCount += status.modified.size
+-                status.uncommittedChanges.forEach { 
+-                    if (!status.modified.contains(it)) {
+-                        modifiedCount++
+-                    }
+-                }
+-                
+-                // 未跟踪文件算作新增
+-                addedCount += status.untracked.size
+-                
+-                // 缺失文件算作删除
+-                removedCount += status.missing.size
+-                
+-                RepoStatusStats(modifiedCount, addedCount, removedCount, stagedCount)
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getRepoStatusStats 异常", e)
+-            RepoStatusStats(0, 0, 0, 0)
+-        }
+-    }
+-
+-    /**
+-     * 获取某个提交的变更文件列表
+-     * 参考JGit官方文档和Cookbook: https://github.com/centic9/jgit-cookbook
+-     */
+-    suspend fun getCommitChangedFiles(path: String, sha: String): List<ChangedFile> = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val files = mutableListOf<ChangedFile>()
+-                val commitId = ObjectId.fromString(sha)
+-                val repository = git.repository
+-                
+-                RevWalk(repository).use { walk ->
+-                    val commit = walk.parseCommit(commitId)
+-                    val outputStream = ByteArrayOutputStream()
+-                    
+-                    DiffFormatter(outputStream).use { formatter ->
+-                        formatter.setRepository(repository)
+-                        
+-                        val diffs = if (commit.parentCount > 0) {
+-                            val parent = walk.parseCommit(commit.getParent(0))
+-                            if (parent == null || parent.tree == null || commit.tree == null) {
+-                                LogManager.w(TAG, "getCommitChangedFiles: parent或tree为空")
+-                                emptyList()
+-                            } else {
+-                                formatter.scan(parent.tree, commit.tree)
+-                            }
+-                        } else {
+-                            if (commit.tree == null) {
+-                                LogManager.w(TAG, "getCommitChangedFiles: 初始提交tree为空")
+-                                emptyList()
+-                            } else {
+-                                formatter.scan(null, commit.tree)
+-                            }
+-                        }
+-                        
+-                        LogManager.d(TAG, "getCommitChangedFiles: 找到 ${diffs.size} 个变更文件")
+-                        
+-                        diffs.forEach { diff ->
+-                            val changeType = diff.changeType
+-                            val filePath = diff.newPath?.takeIf { it != "/dev/null" } ?: diff.oldPath
+-                            val status = when (changeType) {
+-                                org.eclipse.jgit.diff.DiffEntry.ChangeType.ADD -> FileStatus.ADDED
+-                                org.eclipse.jgit.diff.DiffEntry.ChangeType.DELETE -> FileStatus.REMOVED
+-                                org.eclipse.jgit.diff.DiffEntry.ChangeType.MODIFY -> FileStatus.MODIFIED
+-                                org.eclipse.jgit.diff.DiffEntry.ChangeType.RENAME -> FileStatus.MODIFIED
+-                                org.eclipse.jgit.diff.DiffEntry.ChangeType.COPY -> FileStatus.MODIFIED
+-                            }
+-                            LogManager.d(TAG, "  - $filePath: $changeType")
+-                            files.add(ChangedFile(filePath, status))
+-                        }
+-                    }
+-                }
+-                
+-                files
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getCommitChangedFiles 异常", e)
+-            emptyList()
+-        }
+-    }
+-
+-    /**
+-     * 获取某个提交中某个文件的diff
+-     * 参考JGit官方文档和Cookbook: https://github.com/centic9/jgit-cookbook
+-     */
+-    suspend fun getCommitFileDiff(path: String, sha: String, filePath: String): String = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val outputStream = ByteArrayOutputStream()
+-                val commitId = ObjectId.fromString(sha)
+-                val repository = git.repository
+-                
+-                RevWalk(repository).use { walk ->
+-                    val commit = walk.parseCommit(commitId)
+-                    
+-                    DiffFormatter(outputStream).use { formatter ->
+-                        formatter.setRepository(repository)
+-                        formatter.setDiffComparator(RawTextComparator.DEFAULT)
+-                        
+-                        val diffs = if (commit.parentCount > 0) {
+-                            val parent = commit.getParent(0)
+-                            formatter.scan(parent.tree, commit.tree)
+-                        } else {
+-                            formatter.scan(null, commit.tree)
+-                        }
+-                        
+-                        val targetDiff = diffs.find { diff ->
+-                            diff.newPath == filePath || diff.oldPath == filePath
+-                        }
+-                        
+-                        if (targetDiff != null) {
+-                            formatter.format(targetDiff)
+-                        } else {
+-                            outputStream.write("未找到文件 $filePath 的变更".toByteArray())
+-                        }
+-                    }
+-                }
+-                
+-                outputStream.toString("UTF-8")
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "getCommitFileDiff 失败", e)
+-            "Error: ${e.message}"
+-        }
+-    }
+-
+-    /**
+-     * 获取提交历史
+-     * @param limit 限制返回的提交数量，默认20
+-     */
+-    suspend fun getCommitHistory(path: String, limit: Int = 20): List<CommitInfo> = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val commits = mutableListOf<CommitInfo>()
+-                git.log().setMaxCount(limit).call().forEach { commit ->
+-                    commits.add(
+-                        CommitInfo(
+-                            sha = commit.name,
+-                            shortSha = commit.name.take(7),
+-                            message = commit.fullMessage,
+-                            author = commit.authorIdent.name,
+-                            authorEmail = commit.authorIdent.emailAddress,
+-                            time = Date(commit.commitTime * 1000L)
+-                        )
+-                    )
+-                }
+-                commits
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getCommitHistory 异常", e)
+-            emptyList()
+-        }
+-    }
+-    
+-    /**
+-     * 检查本地仓库是否有未提交的变更
+-     */
+-    suspend fun hasLocalChanges(path: String): Boolean = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                !status.isClean
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "hasLocalChanges 异常", e)
+-            false
+-        }
+-    }
+-    
+-    /**
+-     * 检查并获取冲突状态
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun checkForConflicts(
+-        path: String,
+-        remoteUrl: String,
+-        branch: String,
+-        token: String,
+-    ): ConflictCheckResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                val hasLocalChanges = !status.isClean
+-                
+-                var hasRemoteChanges = false
+-                var localCommitsAhead = 0
+-                var remoteCommitsAhead = 0
+-                
+-                try {
+-                    val creds = tokenCredentials(token)
+-                    
+-                    git.fetch()
+-                        .setRemote("origin")
+-                        .setCredentialsProvider(creds)
+-                        .call()
+-                    
+-                    val headId = git.repository.resolve("HEAD")
+-                    val remoteBranchId = git.repository.resolve("origin/$branch")
+-                    
+-                    if (headId != null && remoteBranchId != null) {
+-                        val walk = RevWalk(git.repository)
+-                        val headCommit = walk.parseCommit(headId)
+-                        val remoteCommit = walk.parseCommit(remoteBranchId)
+-                        
+-                        val isAncestor = walk.isMergedInto(headCommit, remoteCommit)
+-                        val isDescendant = walk.isMergedInto(remoteCommit, headCommit)
+-                        
+-                        if (!isAncestor && !isDescendant) {
+-                            hasRemoteChanges = true
+-                            localCommitsAhead = countCommits(git, headId, remoteBranchId)
+-                            remoteCommitsAhead = countCommits(git, remoteBranchId, headId)
+-                        } else if (!isAncestor) {
+-                            localCommitsAhead = countCommits(git, headId, remoteBranchId)
+-                        } else if (!isDescendant) {
+-                            hasRemoteChanges = true
+-                            remoteCommitsAhead = countCommits(git, remoteBranchId, headId)
+-                        }
+-                        
+-                        walk.close()
+-                    }
+-                } catch (e: Exception) {
+-                    LogManager.w(TAG, "检查远程变更失败", e)
+-                }
+-                
+-                ConflictCheckResult(
+-                    hasLocalChanges = hasLocalChanges,
+-                    hasRemoteChanges = hasRemoteChanges,
+-                    localCommitsAhead = localCommitsAhead,
+-                    remoteCommitsAhead = remoteCommitsAhead,
+-                    isConflicting = hasLocalChanges && hasRemoteChanges
+-                )
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "checkForConflicts 异常", e)
+-            ConflictCheckResult(
+-                hasLocalChanges = false,
+-                hasRemoteChanges = false,
+-                localCommitsAhead = 0,
+-                remoteCommitsAhead = 0,
+-                isConflicting = false
+-            )
+-        }
+-    }
+-    
+-    /**
+-     * 计算从from到to之间的提交数量
+-     */
+-    private fun countCommits(git: Git, from: ObjectId, to: ObjectId): Int {
+-        return try {
+-            val walk = RevWalk(git.repository)
+-            walk.markStart(walk.parseCommit(from))
+-            walk.markUninteresting(walk.parseCommit(to))
+-            
+-            var count = 0
+-            for (commit in walk) {
+-                count++
+-            }
+-            walk.close()
+-            count
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "countCommits 异常", e)
+-            0
+-        }
+-    }
+-
+-    /**
+-     * 获取所有分支列表
+-     */
+-    suspend fun getBranches(path: String): List<BranchInfo> = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val currentBranch = git.repository.branch
+-                val branches = mutableListOf<BranchInfo>()
+-                
+-                // 本地分支
+-                git.branchList().call().forEach { ref ->
+-                    val name = ref.name.substringAfter("refs/heads/")
+-                    branches.add(
+-                        BranchInfo(
+-                            name = name,
+-                            isCurrent = name == currentBranch,
+-                            isRemote = false
+-                        )
+-                    )
+-                }
+-                
+-                // 远程分支
+-                git.branchList().setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.REMOTE).call().forEach { ref ->
+-                    val name = ref.name.substringAfter("refs/remotes/origin/")
+-                    branches.add(
+-                        BranchInfo(
+-                            name = name,
+-                            isCurrent = false,
+-                            isRemote = true
+-                        )
+-                    )
+-                }
+-                
+-                branches
+-            }
+-        } catch (e: Exception) {
+-            LogManager.w(TAG, "getBranches 异常", e)
+-            emptyList()
+-        }
+-    }
+-
+-    /**
+-     * 切换分支
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun checkoutBranch(path: String, branchName: String, createIfNotExists: Boolean = false): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.checkout()
+-                    .setName(branchName)
+-                    .setCreateBranch(createIfNotExists)
+-                    .call()
+-                LogManager.i(TAG, "checkout 成功: $branchName")
+-                GitResult(true, listOf("已切换到分支: $branchName"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "checkout 失败", e)
+-            GitResult(false, error = e.message ?: "checkout 失败")
+-        }
+-    }
+-
+-    /**
+-     * 创建新分支
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun createBranch(path: String, branchName: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.branchCreate()
+-                    .setName(branchName)
+-                    .call()
+-                LogManager.i(TAG, "create branch 成功: $branchName")
+-                GitResult(true, listOf("已创建分支: $branchName"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "create branch 失败", e)
+-            GitResult(false, error = e.message ?: "create branch 失败")
+-        }
+-    }
+-
+-    /**
+-     * 删除分支
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun deleteBranch(path: String, branchName: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.branchDelete()
+-                    .setBranchNames(branchName)
+-                    .setForce(false)
+-                    .call()
+-                LogManager.i(TAG, "delete branch 成功: $branchName")
+-                GitResult(true, listOf("已删除分支: $branchName"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "delete branch 失败", e)
+-            GitResult(false, error = e.message ?: "delete branch 失败")
+-        }
+-    }
+-
+-    /**
+-     * 重命名分支
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun renameBranch(path: String, oldName: String, newName: String): GitResult = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                git.branchRename()
+-                    .setOldName(oldName)
+-                    .setNewName(newName)
+-                    .call()
+-                LogManager.i(TAG, "rename branch 成功: $oldName -> $newName")
+-                GitResult(true, listOf("已重命名分支: $oldName -> $newName"))
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "rename branch 失败", e)
+-            GitResult(false, error = e.message ?: "rename branch 失败")
+-        }
+-    }
+-
+-    /**
+-     * 获取工作目录与HEAD之间的diff
+-     * 参考JGit官方文档：https://wiki.eclipse.org/JGit/User_Guide
+-     */
+-    suspend fun getDiff(path: String, filePath: String? = null): String = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val outputStream = ByteArrayOutputStream()
+-                
+-                git.repository.newObjectReader().use { reader ->
+-                    DiffFormatter(outputStream).use { formatter ->
+-                        formatter.setRepository(git.repository)
+-                        formatter.setDiffComparator(RawTextComparator.DEFAULT)
+-                        formatter.setDetectRenames(true)
+-                        
+-                        val head = git.repository.resolve("HEAD")
+-                        if (head != null) {
+-                            val oldTree = CanonicalTreeParser(null, reader, git.repository.parseCommit(head).tree)
+-                            val newTree = CanonicalTreeParser()
+-                            
+-                            val diffs = if (filePath != null) {
+-                                git.diff()
+-                                    .setOldTree(oldTree)
+-                                    .setNewTree(null)
+-                                    .setPathFilter(org.eclipse.jgit.treewalk.filter.PathFilter.create(filePath))
+-                                    .call()
+-                            } else {
+-                                git.diff()
+-                                    .setOldTree(oldTree)
+-                                    .setNewTree(null)
+-                                    .call()
+-                            }
+-                            
+-                            diffs.forEach { diff ->
+-                                formatter.format(diff)
+-                            }
+-                        } else {
+-                            // 初始提交，没有HEAD
+-                            val status = git.status().call()
+-                            outputStream.write("Initial commit - no changes to diff yet\n".toByteArray())
+-                        }
+-                    }
+-                }
+-                
+-                outputStream.toString("UTF-8")
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "getDiff 失败", e)
+-            "Error: ${e.message}"
+-        }
+-    }
+-
+-    // ─── 获取变动文件信息 ───────────────────────────────────────────────────
+-
+-    /**
+-     * 获取仓库的变动文件状态
+-     * @return 变动文件数量，如果没有变动则返回 null
+-     */
+-    suspend fun getChangedFilesCount(path: String): Int? = withContext(Dispatchers.IO) {
+-        try {
+-            openGit(path).use { git ->
+-                val status = git.status().call()
+-                val changedCount = status.modified.size + status.added.size + status.removed.size + status.changed.size
+-                if (changedCount > 0) changedCount else null
+-            }
+-        } catch (e: Exception) { 
+-            LogManager.w(TAG, "getChangedFilesCount 异常", e)
+-            null 
+-        }
+-    }
+-
+-    // ─── 兼容性 run() 接口（供 LocalRepoViewModel 调用）──────────────────
+-
+-    /**
+-     * 通用命令兼容层，将 git 命令行风格的参数映射到 JGit API
+-     * 支持：remote set-url / remote add / reset --soft/mixed/hard
+-     */
+-    suspend fun run(path: String, vararg args: String, useRoot: Boolean = false): GitResult =
+-        withContext(Dispatchers.IO) {
+-            try {
+-                when {
+-                    // git remote set-url origin <url>
+-                    args.size >= 4
+-                    && args[0] == "remote" && args[1] == "set-url" && args[2] == "origin" ->
+-                        setRemoteUrlCmd(path, args[3])
+-
+-                    // git remote add origin <url>
+-                    args.size >= 4
+-                    && args[0] == "remote" && args[1] == "add" && args[2] == "origin" ->
+-                        addRemoteCmd(path, args[3])
+-
+-                    // git reset --soft/mixed/hard <sha>
+-                    args.size >= 3 && args[0] == "reset" -> {
+-                        val mode = args[1].trimStart('-')
+-                        val sha  = args[2]
+-                        reset(path, sha, mode)
+-                    }
+-
+-                    else -> {
+-                        LogManager.w(TAG, "run() 未支持的命令: ${args.toList()}")
+-                        GitResult(false, error = "不支持的 git 命令: ${args.toList()}")
+-                    }
+-                }
+-            } catch (e: Exception) {
+-                LogManager.e(TAG, "run() 异常", e)
+-                GitResult(false, error = e.message ?: "执行失败")
+-            }
+-        }
+-
+-    // ─── 私有辅助 ─────────────────────────────────────────────────────────
+-
+-    private fun openGit(path: String): Git {
+-        val gitDir = File(path, ".git")
+-        val repo = RepositoryBuilder()
+-            .setGitDir(if (gitDir.exists()) gitDir else null)
+-            .setWorkTree(File(path))
+-            .setMustExist(false)
+-            .build()
+-        return Git(repo)
+-    }
+-
+-    private fun setRemoteUrl(git: Git, url: String) {
+-        val config = git.repository.config
+-        config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin",
+-            ConfigConstants.CONFIG_KEY_URL, url)
+-        config.save()
+-    }
+-
+-    private suspend fun setRemoteUrlCmd(path: String, url: String): GitResult =
+-        withContext(Dispatchers.IO) {
+-            try {
+-                openGit(path).use { git -> setRemoteUrl(git, url) }
+-                GitResult(true, listOf("remote.origin.url=$url"))
+-            } catch (e: Exception) {
+-                GitResult(false, error = e.message ?: "set-url 失败")
+-            }
+-        }
+-
+-    private suspend fun addRemoteCmd(path: String, url: String): GitResult =
+-        withContext(Dispatchers.IO) {
+-            try {
+-                openGit(path).use { git ->
+-                    val config = git.repository.config
+-                    config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin",
+-                        ConfigConstants.CONFIG_KEY_URL, url)
+-                    config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, "origin",
+-                        "fetch", "+refs/heads/*:refs/remotes/origin/*")
+-                    config.save()
+-                }
+-                GitResult(true, listOf("已添加 remote origin: $url"))
+-            } catch (e: Exception) {
+-                GitResult(false, error = e.message ?: "remote add 失败")
+-            }
+-        }
+-
+-    private fun tokenCredentials(token: String) =
+-        UsernamePasswordCredentialsProvider(token, "")
+-
+-    /** 将 JGit 异常转换为用户友好的错误消息 */
+-    private fun friendlyError(e: Exception): String {
+-        val msg = e.message ?: e.javaClass.simpleName
+-        val cleanedMsg = sanitizeUrl(msg)
+-        return when {
+-            cleanedMsg.contains("not authorized", ignoreCase = true) ||
+-            cleanedMsg.contains("Authentication", ignoreCase = true) ->
+-                "认证失败：请检查 GitHub Token 是否有效"
+-            cleanedMsg.contains("Repository not found", ignoreCase = true) ->
+-                "仓库不存在或无权限访问"
+-            cleanedMsg.contains("Connection refused", ignoreCase = true) ||
+-            cleanedMsg.contains("UnknownHost", ignoreCase = true) ||
+-            cleanedMsg.contains("connection failed", ignoreCase = true) ||
+-            cleanedMsg.contains("cannot open git-upload-pack", ignoreCase = true) ->
+-                "网络连接失败，请检查网络"
+-            cleanedMsg.contains("rejected", ignoreCase = true) ->
+-                "推送被拒绝（远程有新提交，请先 pull）"
+-            else -> cleanedMsg.take(200)
+-        }
+-    }
+-    
+-    /** 清理URL中的敏感信息 */
+-    private fun sanitizeUrl(url: String): String {
+-        var result = url
+-        result = result.replace(Regex("https?://[^@]+@"), "https://***@")
+-        result = result.replace(Regex("http?://[^@]+@"), "http://***@")
+-        result = result.replace(Regex("ghp_[a-zA-Z0-9]+"), "ghp_***")
+-        result = result.replace(Regex("github_pat_[a-zA-Z0-9_]+"), "github_pat_***")
+-        result = result.replace(Regex("gho_[a-zA-Z0-9]+"), "gho_***")
+-        return result
+-    }
+-}
+-
+-// ─── JGit 进度监听（输出到日志）────────────────────────────────────────────
+-
+-private class LogProgressMonitor : org.eclipse.jgit.lib.ProgressMonitor {
+-    private val TAG = "JGitProgress"
+-    override fun start(totalTasks: Int) {}
+-    override fun beginTask(title: String, totalWork: Int) {
+-        LogManager.d(TAG, "▶ $title")
+-    }
+-    override fun update(completed: Int) {}
+-    override fun endTask() {}
+-    override fun isCancelled() = false
+-    override fun showDuration(enabled: Boolean) {}
+-}
+diff --git a/app/src/main/java/com/gitmob/android/local/LocalRepo.kt b/app/src/main/java/com/gitmob/android/local/LocalRepo.kt
+deleted file mode 100644
+index 8bd0637bed0b995627606cbb889709bf95ce0140..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/local/LocalRepo.kt
++++ /dev/null
+@@ -1,35 +0,0 @@
+-package com.gitmob.android.local
+-
+-import com.google.gson.annotations.SerializedName
+-
+-/** 本地仓库状态 */
+-enum class LocalRepoStatus {
+-    /** 目录中存在 .git，可直接管理 */
+-    GIT_INITIALIZED,
+-    /** 目录中没有 .git，需要初始化 */
+-    PENDING_INIT,
+-    /** 正在进行 git 操作 */
+-    WORKING,
+-    /** 克隆/操作出错 */
+-    ERROR,
+-}
+-
+-data class LocalRepo(
+-    @SerializedName("id")     val id: String,
+-    @SerializedName("path")   val path: String,
+-    @SerializedName("name")   val name: String,
+-    @SerializedName("status") val status: LocalRepoStatus = LocalRepoStatus.PENDING_INIT,
+-    @SerializedName("remote_url")
+-    val remoteUrl: String? = null,
+-    @SerializedName("current_branch")
+-    val currentBranch: String? = null,
+-    @SerializedName("last_commit")
+-    val lastCommit: String? = null,
+-    @SerializedName("ahead_count")
+-    val aheadCount: Int = 0,
+-    @SerializedName("behind_count")
+-    val behindCount: Int = 0,
+-    @SerializedName("changed_files_count")
+-    val changedFilesCount: Int? = null,
+-    @SerializedName("error")  val error: String? = null,
+-)
+diff --git a/app/src/main/java/com/gitmob/android/local/LocalRepoStorage.kt b/app/src/main/java/com/gitmob/android/local/LocalRepoStorage.kt
+deleted file mode 100644
+index bc6dc8b16f1c40d04c0e6b35a6bc928f57e57a61..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/local/LocalRepoStorage.kt
++++ /dev/null
+@@ -1,59 +0,0 @@
+-package com.gitmob.android.local
+-
+-import android.content.Context
+-import com.google.gson.Gson
+-import com.gitmob.android.auth.TokenStorage
+-import kotlinx.coroutines.flow.Flow
+-import kotlinx.coroutines.flow.first
+-import kotlinx.coroutines.flow.map
+-import java.util.UUID
+-
+-class LocalRepoStorage(private val context: Context) {
+-
+-    private val tokenStorage = TokenStorage(context)
+-    private val gson = Gson()
+-
+-    // JsonParser 逐元素解析，完全不依赖泛型签名，debug/release 行为一致
+-    private fun parseRepos(json: String?): List<LocalRepo> {
+-        if (json.isNullOrBlank()) return emptyList()
+-        return try {
+-            val array = com.google.gson.JsonParser.parseString(json).asJsonArray
+-            array.mapNotNull { element ->
+-                try { gson.fromJson(element, LocalRepo::class.java) }
+-                catch (_: Exception) { null }
+-            }
+-        } catch (_: Exception) { emptyList() }
+-    }
+-
+-    val repos: Flow<List<LocalRepo>> = tokenStorage.localReposJson.map { json ->
+-        parseRepos(json)
+-    }
+-
+-    private suspend fun save(list: List<LocalRepo>) {
+-        tokenStorage.saveLocalReposJson(gson.toJson(list))
+-    }
+-
+-    private suspend fun loadNow(): List<LocalRepo> =
+-        parseRepos(tokenStorage.localReposJson.first())
+-
+-    suspend fun addOrUpdate(repo: LocalRepo) {
+-        val current = loadNow()
+-        val idx = current.indexOfFirst { it.id == repo.id }
+-        val updated = if (idx >= 0) current.toMutableList().also { it[idx] = repo }
+-                      else current + repo
+-        save(updated)
+-    }
+-
+-    suspend fun remove(id: String) {
+-        val current = loadNow()
+-        save(current.filter { it.id != id })
+-    }
+-
+-    suspend fun update(id: String, block: (LocalRepo) -> LocalRepo) {
+-        val current = loadNow()
+-        val updated = current.map { if (it.id == id) block(it) else it }
+-        save(updated)
+-    }
+-
+-    fun newId(): String = UUID.randomUUID().toString()
+-}
+diff --git a/app/src/main/java/com/gitmob/android/ui/local/GitOperationSheet.kt b/app/src/main/java/com/gitmob/android/ui/local/GitOperationSheet.kt
+deleted file mode 100644
+index dec1a93d231ff555edf5d07fc9ed4d75b96af228..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/ui/local/GitOperationSheet.kt
++++ /dev/null
+@@ -1,367 +0,0 @@
+-package com.gitmob.android.ui.local
+-
+-
+-
+-import androidx.compose.foundation.background
+-import androidx.compose.foundation.layout.*
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.foundation.verticalScroll
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.*
+-import androidx.compose.material3.*
+-import androidx.compose.runtime.*
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.text.font.FontFamily
+-import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
+-import com.gitmob.android.local.LocalRepo
+-import com.gitmob.android.local.LocalRepoStatus
+-import com.gitmob.android.ui.theme.*
+-
+-
+-sealed class PushWizardStep {
+-    object None          : PushWizardStep()
+-    object SelectRemote  : PushWizardStep()
+-    data class Running(val log: List<String> = emptyList()) : PushWizardStep()
+-    data class Done(val log: List<String>, val success: Boolean) : PushWizardStep()
+-}
+-
+-
+-/**
+- * 一键上云向导 BottomSheet
+- *
+- * 流程：填写远程地址 + commit 信息 → init → add → commit → push
+- * 底层使用 JGit，无需外部 git 可执行文件，无需 Termux/Root。
+- */
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-fun GitOperationSheet(
+-    repo: LocalRepo,
+-    wizardStep: PushWizardStep,
+-    onPush: (remoteUrl: String, commitMsg: String, branch: String) -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    val c = LocalGmColors.current
+-
+-    var remoteUrl by remember {
+-        mutableStateOf(
+-            repo.remoteUrl?.replace(Regex("https://[^@]+@github\\.com/"), "https://github.com/") ?: ""
+-        )
+-    }
+-    var commitMsg by remember { mutableStateOf("Initial commit via GitMob") }
+-    var branch    by remember { mutableStateOf(repo.currentBranch ?: "main") }
+-
+-    ModalBottomSheet(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        sheetMaxWidth = 600.dp,
+-        dragHandle = { BottomSheetDefaults.DragHandle(color = c.border) },
+-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-    ) {
+-        Column(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(horizontal = 20.dp)
+-                .padding(bottom = 32.dp),
+-            verticalArrangement = Arrangement.spacedBy(16.dp),
+-        ) {
+-            when (wizardStep) {
+-                is PushWizardStep.None, is PushWizardStep.SelectRemote -> {
+-                    PushFormContent(
+-                        repo        = repo,
+-                        remoteUrl   = remoteUrl,
+-                        commitMsg   = commitMsg,
+-                        branch      = branch,
+-                        c           = c,
+-                        onRemoteUrl = { remoteUrl = it },
+-                        onCommitMsg = { commitMsg = it },
+-                        onBranch    = { branch = it },
+-                        onPush      = {
+-                            if (remoteUrl.isNotBlank())
+-                                onPush(remoteUrl.trim(), commitMsg.trim(), branch.trim())
+-                        },
+-                    )
+-                }
+-                is PushWizardStep.Running -> {
+-                    RunningLog(wizardStep.log, c, isDone = false)
+-                }
+-                is PushWizardStep.Done -> {
+-                    RunningLog(wizardStep.log, c, isDone = true)
+-                    Spacer(Modifier.height(4.dp))
+-                    PushResultBanner(wizardStep.success, c)
+-                    Button(
+-                        onClick = onDismiss,
+-                        modifier = Modifier.fillMaxWidth(),
+-                        colors = ButtonDefaults.buttonColors(containerColor = c.bgItem),
+-                    ) { Text("关闭", color = c.textPrimary) }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-// ─── 推送表单 ──────────────────────────────────────────────────────────────────
+-
+-@Composable
+-private fun PushFormContent(
+-    repo: LocalRepo,
+-    remoteUrl: String,
+-    commitMsg: String,
+-    branch: String,
+-    c: GmColors,
+-    onRemoteUrl: (String) -> Unit,
+-    onCommitMsg: (String) -> Unit,
+-    onBranch:    (String) -> Unit,
+-    onPush:      () -> Unit,
+-) {
+-    // 标题行
+-    Row(
+-        verticalAlignment = Alignment.CenterVertically,
+-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+-    ) {
+-        Icon(Icons.Default.CloudUpload, null, tint = Coral, modifier = Modifier.size(22.dp))
+-        Column {
+-            Text("一键上云", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary)
+-            Text(
+-                repo.path,
+-                fontSize = 11.sp, color = c.textTertiary,
+-                fontFamily = FontFamily.Monospace,
+-                maxLines = 1,
+-            )
+-        }
+-    }
+-
+-    // JGit 徽章（无需外部 git）
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(Color(0xFF1A2A1A), RoundedCornerShape(8.dp))
+-            .padding(horizontal = 12.dp, vertical = 8.dp),
+-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+-        verticalAlignment = Alignment.CenterVertically,
+-    ) {
+-        Icon(Icons.Default.CheckCircle, null, tint = Green, modifier = Modifier.size(14.dp))
+-        Text(
+-            "由 JGit 驱动 · 无需安装 git 或 Termux",
+-            fontSize = 12.sp, color = Green,
+-        )
+-    }
+-
+-    // 步骤指示器
+-    WizardStepIndicator(repo.status, c)
+-
+-    // 表单字段
+-    GmInputField(
+-        label       = "GitHub 仓库地址",
+-        value       = remoteUrl,
+-        placeholder = "https://github.com/username/repo",
+-        c           = c,
+-        onValueChange = onRemoteUrl,
+-    )
+-    GmInputField(
+-        label       = "提交信息",
+-        value       = commitMsg,
+-        placeholder = "Initial commit",
+-        c           = c,
+-        onValueChange = onCommitMsg,
+-    )
+-    GmInputField(
+-        label       = "目标分支",
+-        value       = branch,
+-        placeholder = "main",
+-        c           = c,
+-        onValueChange = onBranch,
+-    )
+-
+-    // 待初始化提示
+-    if (repo.status == LocalRepoStatus.PENDING_INIT) {
+-        Row(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .background(YellowDim, RoundedCornerShape(8.dp))
+-                .padding(10.dp),
+-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            Icon(Icons.Default.Warning, null, tint = Yellow, modifier = Modifier.size(16.dp))
+-            Text(
+-                "将自动执行：git init → add → commit → push",
+-                fontSize = 12.sp, color = Yellow,
+-            )
+-        }
+-    }
+-
+-    // 推送按钮
+-    Button(
+-        onClick  = onPush,
+-        enabled  = remoteUrl.isNotBlank() && commitMsg.isNotBlank(),
+-        modifier = Modifier.fillMaxWidth().height(50.dp),
+-        shape    = RoundedCornerShape(14.dp),
+-        colors   = ButtonDefaults.buttonColors(containerColor = Coral),
+-    ) {
+-        Icon(Icons.Default.Upload, null, modifier = Modifier.size(18.dp))
+-        Spacer(Modifier.width(8.dp))
+-        Text("开始推送", fontWeight = FontWeight.SemiBold)
+-    }
+-}
+-
+-// ─── 步骤指示器 ────────────────────────────────────────────────────────────────
+-
+-@Composable
+-private fun WizardStepIndicator(status: LocalRepoStatus, c: GmColors) {
+-    val steps = listOf("git init", "git add .", "git commit", "git push")
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(c.bgItem, RoundedCornerShape(10.dp))
+-            .padding(12.dp),
+-        horizontalArrangement = Arrangement.SpaceEvenly,
+-        verticalAlignment = Alignment.CenterVertically,
+-    ) {
+-        steps.forEachIndexed { i, step ->
+-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+-                val isActive = status == LocalRepoStatus.PENDING_INIT || i > 0
+-                Box(
+-                    modifier = Modifier
+-                        .size(28.dp)
+-                        .background(
+-                            if (isActive) CoralDim else c.bgActive,
+-                            RoundedCornerShape(50),
+-                        ),
+-                    contentAlignment = Alignment.Center,
+-                ) {
+-                    Text(
+-                        "${i + 1}", fontSize = 11.sp,
+-                        color = if (isActive) Coral else c.textTertiary,
+-                        fontWeight = FontWeight.Bold,
+-                    )
+-                }
+-                Spacer(Modifier.height(3.dp))
+-                Text(step, fontSize = 9.sp, color = c.textTertiary, fontFamily = FontFamily.Monospace)
+-            }
+-            if (i < steps.lastIndex) {
+-                // Material 3 非废弃版本
+-                HorizontalDivider(
+-                    modifier  = Modifier.width(16.dp),
+-                    color     = c.border,
+-                    thickness = 0.5.dp,
+-                )
+-            }
+-        }
+-    }
+-}
+-
+-// ─── 执行日志 ──────────────────────────────────────────────────────────────────
+-
+-@Composable
+-private fun RunningLog(log: List<String>, c: GmColors, isDone: Boolean) {
+-    Text("执行日志", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.textPrimary)
+-    Column(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .heightIn(min = 120.dp, max = 300.dp)
+-            .background(Color(0xFF0A0E14), RoundedCornerShape(10.dp))
+-            .padding(12.dp)
+-            .verticalScroll(rememberScrollState()),
+-        verticalArrangement = Arrangement.spacedBy(4.dp),
+-    ) {
+-        log.forEach { line ->
+-            val color = when {
+-                line.startsWith("✓") -> Color(0xFF4ADE80)   // 绿色：成功
+-                line.startsWith("✗") -> Color(0xFFF87171)   // 红色：失败
+-                line.startsWith("→") -> Color(0xFF60A5FA)   // 蓝色：步骤
+-                else                 -> Color(0xFFB0BAD0)   // 灰色：信息
+-            }
+-            Text(line, fontSize = 12.sp, color = color, fontFamily = FontFamily.Monospace)
+-        }
+-        if (!isDone) {
+-            Row(
+-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                CircularProgressIndicator(
+-                    color       = Coral,
+-                    modifier    = Modifier.size(12.dp),
+-                    strokeWidth = 1.5.dp,
+-                )
+-                Text("执行中…", fontSize = 11.sp,
+-                    color = Color(0xFF5C6580), fontFamily = FontFamily.Monospace)
+-            }
+-        }
+-    }
+-}
+-
+-// ─── 结果横幅 ──────────────────────────────────────────────────────────────────
+-
+-@Composable
+-private fun PushResultBanner(success: Boolean, c: GmColors) {
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(
+-                if (success) GreenDim else RedDim,
+-                RoundedCornerShape(10.dp),
+-            )
+-            .padding(12.dp),
+-        verticalAlignment  = Alignment.CenterVertically,
+-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+-    ) {
+-        Icon(
+-            if (success) Icons.Default.CheckCircle else Icons.Default.Error,
+-            contentDescription = null,
+-            tint     = if (success) Green else RedColor,
+-            modifier = Modifier.size(20.dp),
+-        )
+-        Column {
+-            Text(
+-                if (success) "推送成功！" else "推送失败",
+-                color          = if (success) Green else RedColor,
+-                fontWeight     = FontWeight.SemiBold,
+-                fontSize       = 14.sp,
+-            )
+-            if (!success) {
+-                Text(
+-                    "请检查仓库地址、网络连接和 GitHub Token 权限",
+-                    color    = RedColor.copy(alpha = 0.8f),
+-                    fontSize = 12.sp,
+-                    lineHeight = 16.sp,
+-                )
+-            }
+-        }
+-    }
+-}
+-
+-// ─── 输入框 ────────────────────────────────────────────────────────────────────
+-
+-@Composable
+-private fun GmInputField(
+-    label: String,
+-    value: String,
+-    placeholder: String,
+-    c: GmColors,
+-    onValueChange: (String) -> Unit,
+-) {
+-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+-        Text(label, fontSize = 12.sp, color = c.textSecondary, fontWeight = FontWeight.Medium)
+-        OutlinedTextField(
+-            value         = value,
+-            onValueChange = onValueChange,
+-            singleLine    = true,
+-            modifier      = Modifier.fillMaxWidth(),
+-            placeholder   = { Text(placeholder, color = c.textTertiary, fontSize = 13.sp) },
+-            shape         = RoundedCornerShape(10.dp),
+-            colors        = OutlinedTextFieldDefaults.colors(
+-                focusedBorderColor   = Coral,
+-                unfocusedBorderColor = c.border,
+-                focusedTextColor     = c.textPrimary,
+-                unfocusedTextColor   = c.textPrimary,
+-                focusedContainerColor   = c.bgItem,
+-                unfocusedContainerColor = c.bgItem,
+-            ),
+-        )
+-    }
+-}
+diff --git a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoDetailScreen.kt b/app/src/main/java/com/gitmob/android/ui/local/LocalRepoDetailScreen.kt
+deleted file mode 100644
+index 7929ca3c89400b50933b1e23fa128b68d77de454..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoDetailScreen.kt
++++ /dev/null
+@@ -1,1898 +0,0 @@
+-package com.gitmob.android.ui.local
+-
+-import androidx.compose.foundation.background
+-import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.horizontalScroll
+-import androidx.compose.foundation.layout.*
+-import androidx.compose.foundation.lazy.LazyColumn
+-import androidx.compose.foundation.lazy.items
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.foundation.verticalScroll
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+-import androidx.compose.material.icons.filled.*
+-import androidx.compose.material3.*
+-import androidx.compose.runtime.*
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.text.font.FontFamily
+-import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.text.style.TextOverflow
+-import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
+-import com.gitmob.android.auth.TokenStorage
+-import com.gitmob.android.local.GitRunner
+-import com.gitmob.android.local.LocalRepo
+-import com.gitmob.android.local.LocalRepoStorage
+-import com.gitmob.android.ui.common.*
+-import com.gitmob.android.ui.theme.*
+-import com.gitmob.android.util.LogManager
+-import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.launch
+-import kotlinx.coroutines.withContext
+-import java.text.SimpleDateFormat
+-import java.util.*
+-
+-private const val TAG = "LocalRepoDetailScreen"
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-fun LocalRepoDetailScreen(
+-    repoId: String,
+-    onBack: () -> Unit,
+-) {
+-    val c = LocalGmColors.current
+-    val scope = rememberCoroutineScope()
+-    val context = LocalContext.current
+-    val storage = remember { LocalRepoStorage(context) }
+-    val tokenStorage = remember { TokenStorage(context) }
+-    
+-    var repo by remember { mutableStateOf<LocalRepo?>(null) }
+-    var loading by remember { mutableStateOf(true) }
+-    var error by remember { mutableStateOf<String?>(null) }
+-    var token by remember { mutableStateOf("") }
+-    var userProfile by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+-    
+-    var changedFiles by remember { mutableStateOf<List<GitRunner.ChangedFile>>(emptyList()) }
+-    var commitHistory by remember { mutableStateOf<List<GitRunner.CommitInfo>>(emptyList()) }
+-    var branches by remember { mutableStateOf<List<GitRunner.BranchInfo>>(emptyList()) }
+-    var currentBranch by remember { mutableStateOf("") }
+-    var isRepoClean by remember { mutableStateOf(true) }
+-    var repoStatusStats by remember { mutableStateOf(GitRunner.RepoStatusStats(0, 0, 0, 0)) }
+-    
+-    var selectedCommitChangedFiles by remember { mutableStateOf<List<GitRunner.ChangedFile>>(emptyList()) }
+-    
+-    var commitMessage by remember { mutableStateOf("") }
+-    var isCommitting by remember { mutableStateOf(false) }
+-    var isRefreshing by remember { mutableStateOf(false) }
+-    var isPushing by remember { mutableStateOf(false) }
+-    var isPulling by remember { mutableStateOf(false) }
+-    
+-    var showBranchManager by remember { mutableStateOf(false) }
+-    var showNewBranchDialog by remember { mutableStateOf(false) }
+-    var showDeleteBranchDialog by remember { mutableStateOf<String?>(null) }
+-    var showRenameBranchDialog by remember { mutableStateOf<String?>(null) }
+-    
+-    var selectedDiffFile by remember { mutableStateOf<Pair<String, String>?>(null) }
+-    var selectedCommit by remember { mutableStateOf<GitRunner.CommitInfo?>(null) }
+-    var showCommitDetail by remember { mutableStateOf(false) }
+-    
+-    var selectedFiles by remember { mutableStateOf<Set<String>>(emptySet()) }
+-    var selectAll by remember { mutableStateOf(false) }
+-    
+-    var toastMessage by remember { mutableStateOf<String?>(null) }
+-    
+-    var showConflictDialog by remember { mutableStateOf(false) }
+-    var conflictCheckResult by remember { mutableStateOf<GitRunner.ConflictCheckResult?>(null) }
+-    var conflictActionType by remember { mutableStateOf<String?>(null) }
+-    var conflictForceFlag by remember { mutableStateOf(false) }
+-    
+-    LaunchedEffect(toastMessage) {
+-        if (toastMessage != null) {
+-            kotlinx.coroutines.delay(2500)
+-            toastMessage = null
+-        }
+-    }
+-    
+-    LaunchedEffect(Unit) {
+-        tokenStorage.accessToken.collect { t ->
+-            token = t ?: ""
+-        }
+-    }
+-    
+-    LaunchedEffect(Unit) {
+-        tokenStorage.userProfile.collect { profile ->
+-            userProfile = profile
+-        }
+-    }
+-    
+-    suspend fun refreshData(r: LocalRepo) = withContext(Dispatchers.IO) {
+-        isRefreshing = true
+-        try {
+-            changedFiles = GitRunner.getChangedFiles(r.path)
+-            commitHistory = GitRunner.getCommitHistory(r.path)
+-            branches = GitRunner.getBranches(r.path)
+-            currentBranch = GitRunner.currentBranch(r.path) ?: ""
+-            isRepoClean = changedFiles.isEmpty()
+-            repoStatusStats = GitRunner.getRepoStatusStats(r.path)
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "刷新数据失败", e)
+-        }
+-        isRefreshing = false
+-    }
+-
+-    suspend fun loadCommitChangedFiles(sha: String) = withContext(Dispatchers.IO) {
+-        try {
+-            selectedCommitChangedFiles = GitRunner.getCommitChangedFiles(repo!!.path, sha)
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "加载提交变更文件失败", e)
+-            selectedCommitChangedFiles = emptyList()
+-        }
+-    }
+-
+-    suspend fun showCommitFileDiff(sha: String, filePath: String) = withContext(Dispatchers.IO) {
+-        try {
+-            val diff = GitRunner.getCommitFileDiff(repo!!.path, sha, filePath)
+-            selectedDiffFile = filePath to diff
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "获取提交文件diff失败", e)
+-        }
+-    }
+-    
+-    LaunchedEffect(repoId) {
+-        loading = true
+-        try {
+-            storage.repos.collect { repos ->
+-                repo = repos.find { it.id == repoId }
+-                repo?.let {
+-                    refreshData(it)
+-                }
+-                loading = false
+-                error = null
+-            }
+-        } catch (e: Exception) {
+-            error = e.message
+-            loading = false
+-        }
+-    }
+-    
+-    suspend fun stageFile(filePath: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.addFile(repo!!.path, filePath)
+-            refreshData(repo!!)
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "暂存文件失败", e)
+-        }
+-    }
+-    
+-    suspend fun unstageFile(filePath: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.unstageFile(repo!!.path, filePath)
+-            refreshData(repo!!)
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "取消暂存失败", e)
+-        }
+-    }
+-    
+-    suspend fun stageAllFiles() = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.addAll(repo!!.path)
+-            refreshData(repo!!)
+-            selectedFiles = emptySet()
+-            selectAll = false
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "全部暂存失败", e)
+-        }
+-    }
+-    
+-    suspend fun performCommit() = withContext(Dispatchers.IO) {
+-        if (commitMessage.isBlank() || repo == null || userProfile == null) return@withContext
+-        isCommitting = true
+-        try {
+-            val (authorName, authorEmail) = userProfile!!
+-            
+-            val result = GitRunner.commit(repo!!.path, commitMessage, authorName, authorEmail)
+-            if (result.success) {
+-                commitMessage = ""
+-                selectedFiles = emptySet()
+-                selectAll = false
+-                refreshData(repo!!)
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "提交失败", e)
+-        }
+-        isCommitting = false
+-    }
+-    
+-    suspend fun showDiff(filePath: String) = withContext(Dispatchers.IO) {
+-        try {
+-            val diff = GitRunner.getDiff(repo!!.path, filePath)
+-            selectedDiffFile = filePath to diff
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "获取diff失败", e)
+-        }
+-    }
+-    
+-    suspend fun checkoutBranch(branchName: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.checkoutBranch(repo!!.path, branchName)
+-            refreshData(repo!!)
+-            showBranchManager = false
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "切换分支失败", e)
+-        }
+-    }
+-    
+-    suspend fun createBranch(branchName: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.createBranch(repo!!.path, branchName)
+-            refreshData(repo!!)
+-            showNewBranchDialog = false
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "创建分支失败", e)
+-        }
+-    }
+-    
+-    suspend fun deleteBranch(branchName: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.deleteBranch(repo!!.path, branchName)
+-            refreshData(repo!!)
+-            showDeleteBranchDialog = null
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "删除分支失败", e)
+-        }
+-    }
+-    
+-    suspend fun renameBranch(oldName: String, newName: String) = withContext(Dispatchers.IO) {
+-        try {
+-            GitRunner.renameBranch(repo!!.path, oldName, newName)
+-            refreshData(repo!!)
+-            showRenameBranchDialog = null
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "重命名分支失败", e)
+-        }
+-    }
+-    
+-    suspend fun performPush(force: Boolean = false, skipCheck: Boolean = false) = withContext(Dispatchers.IO) {
+-        if (repo == null || repo!!.remoteUrl == null) return@withContext
+-        
+-        isPushing = true
+-        
+-        if (!skipCheck && !force) {
+-            val checkResult = GitRunner.checkForConflicts(
+-                repo!!.path, repo!!.remoteUrl!!, currentBranch, token
+-            )
+-            conflictCheckResult = checkResult
+-            conflictActionType = "push"
+-            conflictForceFlag = force
+-            
+-            if (checkResult.hasLocalChanges || checkResult.isConflicting || checkResult.hasRemoteChanges) {
+-                showConflictDialog = true
+-                isPushing = false
+-                return@withContext
+-            }
+-        }
+-        
+-        try {
+-            val result = if (force) {
+-                GitRunner.forcePush(repo!!.path, repo!!.remoteUrl!!, currentBranch, token)
+-            } else {
+-                GitRunner.push(repo!!.path, repo!!.remoteUrl!!, currentBranch, token)
+-            }
+-            if (result.success) {
+-                LogManager.i(TAG, "推送成功")
+-                toastMessage = "推送成功"
+-            } else {
+-                LogManager.e(TAG, "推送失败: ${result.error}")
+-                toastMessage = "推送失败: ${result.error}"
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "推送失败", e)
+-            toastMessage = "推送失败: ${e.message}"
+-        }
+-        isPushing = false
+-    }
+-    
+-    suspend fun performPull(force: Boolean = false, skipCheck: Boolean = false) = withContext(Dispatchers.IO) {
+-        if (repo == null) return@withContext
+-        
+-        isPulling = true
+-        
+-        if (!skipCheck && !force && repo!!.remoteUrl != null) {
+-            val checkResult = GitRunner.checkForConflicts(
+-                repo!!.path, repo!!.remoteUrl!!, currentBranch, token
+-            )
+-            conflictCheckResult = checkResult
+-            conflictActionType = "pull"
+-            conflictForceFlag = force
+-            
+-            if (checkResult.hasLocalChanges || checkResult.isConflicting || checkResult.hasRemoteChanges) {
+-                showConflictDialog = true
+-                isPulling = false
+-                return@withContext
+-            }
+-        }
+-        
+-        try {
+-            val result = if (force) {
+-                GitRunner.forcePull(repo!!.path, token, currentBranch)
+-            } else {
+-                GitRunner.pull(repo!!.path, token, currentBranch)
+-            }
+-            if (result.success) {
+-                LogManager.i(TAG, "拉取成功")
+-                toastMessage = "拉取成功"
+-                refreshData(repo!!)
+-            } else {
+-                LogManager.e(TAG, "拉取失败: ${result.error}")
+-                toastMessage = "拉取失败: ${result.error}"
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "拉取失败", e)
+-            toastMessage = "拉取失败: ${e.message}"
+-        }
+-        isPulling = false
+-    }
+-    
+-    suspend fun resetCommit(sha: String, mode: String) = withContext(Dispatchers.IO) {
+-        if (repo == null) return@withContext
+-        try {
+-            val result = GitRunner.reset(repo!!.path, sha, mode)
+-            if (result.success) {
+-                refreshData(repo!!)
+-                showCommitDetail = false
+-                selectedCommit = null
+-            }
+-        } catch (e: Exception) {
+-            LogManager.e(TAG, "重置提交失败", e)
+-        }
+-    }
+-    
+-    LaunchedEffect(changedFiles) {
+-        if (selectAll) {
+-            selectedFiles = changedFiles.map { it.path }.toSet()
+-        }
+-    }
+-    
+-    Scaffold(
+-        containerColor = c.bgDeep,
+-        topBar = {
+-            TopAppBar(
+-                title = { Text(repo?.name ?: "本地仓库", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary) },
+-                navigationIcon = {
+-                    IconButton(onClick = onBack) {
+-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.textSecondary)
+-                    }
+-                },
+-                actions = {
+-                    IconButton(onClick = { 
+-                        scope.launch {
+-                            repo?.let { 
+-                                refreshData(it)
+-                            }
+-                        }
+-                    }) {
+-                        Icon(Icons.Default.Refresh, null, tint = c.textSecondary)
+-                    }
+-                },
+-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.bgDeep),
+-            )
+-        },
+-        snackbarHost = {
+-            toastMessage?.let {
+-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+-                    Snackbar(
+-                        modifier = Modifier.padding(top = 80.dp, start = 16.dp, end = 16.dp),
+-                    ) { 
+-                        Text(it) 
+-                    }
+-                }
+-            }
+-        },
+-    ) { padding ->
+-        when {
+-            loading -> LoadingBox(Modifier.padding(padding))
+-            error != null -> ErrorBox(error!!) {}
+-            repo == null -> ErrorBox("仓库不存在") {}
+-            else -> {
+-                LazyColumn(
+-                    modifier = Modifier.padding(padding).fillMaxSize(),
+-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+-                ) {
+-                    item {
+-                        RepoStatusCard(
+-                            repo = repo!!,
+-                            c = c,
+-                            currentBranch = currentBranch,
+-                            repoStatusStats = repoStatusStats,
+-                            onShowBranchManager = { showBranchManager = true },
+-                        )
+-                    }
+-                    
+-                    item {
+-                        ChangedFilesCard(
+-                            c = c,
+-                            changedFiles = changedFiles,
+-                            selectedFiles = selectedFiles,
+-                            selectAll = selectAll,
+-                            onToggleSelectAll = { 
+-                                selectAll = it
+-                                selectedFiles = if (it) changedFiles.map { f -> f.path }.toSet() else emptySet()
+-                            },
+-                            onToggleFileSelect = { path ->
+-                                selectedFiles = if (selectedFiles.contains(path)) {
+-                                    selectedFiles - path
+-                                } else {
+-                                    selectedFiles + path
+-                                }
+-                                selectAll = selectedFiles.size == changedFiles.size
+-                            },
+-                            onStageAll = { scope.launch { stageAllFiles() } },
+-                            onStageFile = { scope.launch { stageFile(it) } },
+-                            onUnstageFile = { scope.launch { unstageFile(it) } },
+-                            onShowDiff = { scope.launch { showDiff(it) } },
+-                        )
+-                    }
+-                    
+-                    if (changedFiles.isNotEmpty()) {
+-                        item {
+-                            CommitCard(
+-                                c = c,
+-                                commitMessage = commitMessage,
+-                                onCommitMessageChange = { commitMessage = it },
+-                                isCommitting = isCommitting,
+-                                onCommit = { scope.launch { performCommit() } },
+-                            )
+-                        }
+-                    }
+-                    
+-                    if (repo?.remoteUrl != null) {
+-                        item {
+-                            PushPullCard(
+-                                c = c,
+-                                isPushing = isPushing,
+-                                isPulling = isPulling,
+-                                onPush = { scope.launch { performPush(false) } },
+-                                onForcePush = { scope.launch { performPush(true) } },
+-                                onPull = { scope.launch { performPull(false) } },
+-                                onForcePull = { scope.launch { performPull(true) } },
+-                            )
+-                        }
+-                    }
+-                    
+-                    item {
+-                        CommitHistoryCard(
+-                            c = c,
+-                            commitHistory = commitHistory,
+-                            onCommitClick = { commit ->
+-                                scope.launch {
+-                                    loadCommitChangedFiles(commit.sha)
+-                                    selectedCommit = commit
+-                                    showCommitDetail = true
+-                                }
+-                            },
+-                        )
+-                    }
+-                }
+-            }
+-        }
+-    }
+-    
+-    if (showBranchManager && repo != null) {
+-        BranchManagerSheet(
+-            repo = repo!!,
+-            c = c,
+-            branches = branches,
+-            currentBranch = currentBranch,
+-            onCheckout = { scope.launch { checkoutBranch(it) } },
+-            onCreate = { showNewBranchDialog = true },
+-            onDelete = { showDeleteBranchDialog = it },
+-            onRename = { showRenameBranchDialog = it },
+-            onDismiss = { showBranchManager = false },
+-        )
+-    }
+-    
+-    if (showNewBranchDialog) {
+-        NewBranchDialog(
+-            c = c,
+-            onConfirm = { scope.launch { createBranch(it) } },
+-            onDismiss = { showNewBranchDialog = false },
+-        )
+-    }
+-    
+-    showDeleteBranchDialog?.let { branch ->
+-        DeleteBranchDialog(
+-            branchName = branch,
+-            c = c,
+-            onConfirm = { scope.launch { deleteBranch(branch) } },
+-            onDismiss = { showDeleteBranchDialog = null },
+-        )
+-    }
+-    
+-    showRenameBranchDialog?.let { branch ->
+-        RenameBranchDialog(
+-            oldName = branch,
+-            c = c,
+-            onConfirm = { newName -> scope.launch { renameBranch(branch, newName) } },
+-            onDismiss = { showRenameBranchDialog = null },
+-        )
+-    }
+-    
+-    selectedDiffFile?.let { (filename, diff) ->
+-        FileDiffSheet(
+-            filename = filename,
+-            patch = diff,
+-            c = c,
+-            onDismiss = { selectedDiffFile = null },
+-        )
+-    }
+-    
+-    if (showCommitDetail && selectedCommit != null) {
+-        CommitDetailSheet(
+-            commit = selectedCommit!!,
+-            c = c,
+-            repoPath = repo!!.path,
+-            commitChangedFiles = selectedCommitChangedFiles,
+-            onReset = { sha, mode -> scope.launch { resetCommit(sha, mode) } },
+-            onShowDiff = { filePath -> scope.launch { showCommitFileDiff(selectedCommit!!.sha, filePath) } },
+-            onDismiss = { 
+-                showCommitDetail = false
+-                selectedCommit = null
+-            },
+-        )
+-    }
+-    
+-    if (showConflictDialog && conflictCheckResult != null) {
+-        ConflictCheckSheet(
+-            checkResult = conflictCheckResult!!,
+-            c = c,
+-            onContinue = {
+-                showConflictDialog = false
+-                when (conflictActionType) {
+-                    "push" -> scope.launch { performPush(conflictForceFlag, skipCheck = true) }
+-                    "pull" -> scope.launch { performPull(conflictForceFlag, skipCheck = true) }
+-                }
+-            },
+-            onCancel = {
+-                showConflictDialog = false
+-            },
+-        )
+-    }
+-}
+-
+-@Composable
+-private fun RepoStatusCard(
+-    repo: LocalRepo,
+-    c: GmColors,
+-    currentBranch: String,
+-    repoStatusStats: GitRunner.RepoStatusStats,
+-    onShowBranchManager: () -> Unit,
+-) {
+-    Card(
+-        modifier = Modifier.fillMaxWidth(),
+-        colors = CardDefaults.cardColors(containerColor = c.bgCard),
+-        shape = RoundedCornerShape(16.dp),
+-    ) {
+-        Column(
+-            modifier = Modifier.padding(12.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.SpaceBetween,
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                Text("仓库状态", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textTertiary)
+-                
+-                Row(
+-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+-                    verticalAlignment = Alignment.CenterVertically,
+-                    modifier = Modifier
+-                        .background(BlueColor.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+-                        .clickable(onClick = onShowBranchManager),
+-                ) {
+-                    Icon(Icons.Default.AccountTree, null, tint = BlueColor, modifier = Modifier.size(16.dp))
+-                    Text(currentBranch, fontSize = 12.sp, color = BlueColor, fontFamily = FontFamily.Monospace)
+-                }
+-            }
+-            
+-            GmDivider()
+-            
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                StatusCard(
+-                    value = repoStatusStats.modifiedCount.toString(),
+-                    label = "修改",
+-                    color = Yellow,
+-                    c = c,
+-                    modifier = Modifier.weight(1f),
+-                )
+-                StatusCard(
+-                    value = repoStatusStats.addedCount.toString(),
+-                    label = "新增",
+-                    color = Green,
+-                    c = c,
+-                    modifier = Modifier.weight(1f),
+-                )
+-                StatusCard(
+-                    value = repoStatusStats.removedCount.toString(),
+-                    label = "删除",
+-                    color = RedColor,
+-                    c = c,
+-                    modifier = Modifier.weight(1f),
+-                )
+-                StatusCard(
+-                    value = repoStatusStats.stagedCount.toString(),
+-                    label = "已暂存",
+-                    color = PurpleColor,
+-                    c = c,
+-                    modifier = Modifier.weight(1f),
+-                )
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun StatusCard(
+-    value: String,
+-    label: String,
+-    color: Color,
+-    c: GmColors,
+-    modifier: Modifier = Modifier,
+-) {
+-    Card(
+-        modifier = modifier,
+-        colors = CardDefaults.cardColors(containerColor = c.bgItem),
+-        shape = RoundedCornerShape(12.dp),
+-    ) {
+-        Column(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .padding(vertical = 10.dp),
+-            horizontalAlignment = Alignment.CenterHorizontally,
+-            verticalArrangement = Arrangement.spacedBy(4.dp),
+-        ) {
+-            Text(
+-                text = value,
+-                fontSize = 24.sp,
+-                fontWeight = FontWeight.Bold,
+-                color = color,
+-            )
+-            Text(
+-                text = label,
+-                fontSize = 11.sp,
+-                color = c.textTertiary,
+-            )
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun StatusItem(
+-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+-    label: String,
+-    value: String,
+-    color: Color,
+-    c: GmColors,
+-) {
+-    Column(
+-        verticalArrangement = Arrangement.spacedBy(4.dp),
+-    ) {
+-        Row(
+-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
+-            Text(label, fontSize = 11.sp, color = c.textTertiary)
+-        }
+-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color)
+-    }
+-}
+-
+-@Composable
+-private fun PushPullCard(
+-    c: GmColors,
+-    isPushing: Boolean,
+-    isPulling: Boolean,
+-    onPush: () -> Unit,
+-    onForcePush: () -> Unit,
+-    onPull: () -> Unit,
+-    onForcePull: () -> Unit,
+-) {
+-    Card(
+-        modifier = Modifier.fillMaxWidth(),
+-        colors = CardDefaults.cardColors(containerColor = c.bgCard),
+-        shape = RoundedCornerShape(16.dp),
+-    ) {
+-        Column(
+-            modifier = Modifier.padding(16.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Text("推送/拉取", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-            
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                Button(
+-                    onClick = onPull,
+-                    modifier = Modifier.weight(1f),
+-                    enabled = !isPulling,
+-                    colors = ButtonDefaults.buttonColors(containerColor = BlueColor),
+-                    shape = RoundedCornerShape(10.dp),
+-                ) {
+-                    if (isPulling) {
+-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = c.textPrimary)
+-                    } else {
+-                        Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+-                        Spacer(Modifier.width(4.dp))
+-                        Text("拉取", fontSize = 13.sp)
+-                    }
+-                }
+-                
+-                Button(
+-                    onClick = onForcePull,
+-                    modifier = Modifier.weight(1f),
+-                    enabled = !isPulling,
+-                    colors = ButtonDefaults.buttonColors(containerColor = c.bgItem),
+-                    shape = RoundedCornerShape(10.dp),
+-                ) {
+-                    Text("强制", fontSize = 13.sp, color = c.textPrimary)
+-                }
+-            }
+-            
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                Button(
+-                    onClick = onPush,
+-                    modifier = Modifier.weight(1f),
+-                    enabled = !isPushing,
+-                    colors = ButtonDefaults.buttonColors(containerColor = Green),
+-                    shape = RoundedCornerShape(10.dp),
+-                ) {
+-                    if (isPushing) {
+-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = c.textPrimary)
+-                    } else {
+-                        Icon(Icons.Default.Upload, null, modifier = Modifier.size(16.dp))
+-                        Spacer(Modifier.width(4.dp))
+-                        Text("推送", fontSize = 13.sp)
+-                    }
+-                }
+-                
+-                Button(
+-                    onClick = onForcePush,
+-                    modifier = Modifier.weight(1f),
+-                    enabled = !isPushing,
+-                    colors = ButtonDefaults.buttonColors(containerColor = c.bgItem),
+-                    shape = RoundedCornerShape(10.dp),
+-                ) {
+-                    Text("强制", fontSize = 13.sp, color = c.textPrimary)
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun ChangedFilesCard(
+-    c: GmColors,
+-    changedFiles: List<GitRunner.ChangedFile>,
+-    selectedFiles: Set<String>,
+-    selectAll: Boolean,
+-    onToggleSelectAll: (Boolean) -> Unit,
+-    onToggleFileSelect: (String) -> Unit,
+-    onStageAll: () -> Unit,
+-    onStageFile: (String) -> Unit,
+-    onUnstageFile: (String) -> Unit,
+-    onShowDiff: (String) -> Unit,
+-) {
+-    Card(
+-        modifier = Modifier.fillMaxWidth(),
+-        colors = CardDefaults.cardColors(containerColor = c.bgCard),
+-        shape = RoundedCornerShape(16.dp),
+-    ) {
+-        Column(
+-            modifier = Modifier.padding(16.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.SpaceBetween,
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                Text("变更文件 (${changedFiles.size})", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-                
+-                if (changedFiles.isNotEmpty()) {
+-                    Row(
+-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                        verticalAlignment = Alignment.CenterVertically,
+-                    ) {
+-                        Row(
+-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+-                            verticalAlignment = Alignment.CenterVertically,
+-                            modifier = Modifier.clickable { onToggleSelectAll(!selectAll) },
+-                        ) {
+-                            Checkbox(
+-                                checked = selectAll,
+-                                onCheckedChange = onToggleSelectAll,
+-                                colors = CheckboxDefaults.colors(checkedColor = Coral),
+-                            )
+-                            Text("全选", fontSize = 12.sp, color = c.textSecondary)
+-                        }
+-                        
+-                        Button(
+-                            onClick = onStageAll,
+-                            modifier = Modifier.height(32.dp),
+-                            colors = ButtonDefaults.buttonColors(containerColor = Coral),
+-                            shape = RoundedCornerShape(8.dp),
+-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+-                        ) {
+-                            Icon(Icons.Default.AddCircle, null, modifier = Modifier.size(14.dp))
+-                            Spacer(Modifier.width(4.dp))
+-                            Text("全部暂存", fontSize = 12.sp)
+-                        }
+-                    }
+-                }
+-            }
+-            
+-            if (changedFiles.isEmpty()) {
+-                Text("没有变更文件", fontSize = 12.sp, color = c.textTertiary)
+-            } else {
+-                Column(
+-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+-                ) {
+-                    changedFiles.forEach { file ->
+-                        ChangedFileItem(
+-                            file = file,
+-                            c = c,
+-                            isSelected = selectedFiles.contains(file.path),
+-                            onToggleSelect = { onToggleFileSelect(file.path) },
+-                            onStage = { onStageFile(file.path) },
+-                            onUnstage = { onUnstageFile(file.path) },
+-                            onShowDiff = { onShowDiff(file.path) },
+-                        )
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun ChangedFileItem(
+-    file: GitRunner.ChangedFile,
+-    c: GmColors,
+-    isSelected: Boolean,
+-    onToggleSelect: () -> Unit,
+-    onStage: () -> Unit,
+-    onUnstage: () -> Unit,
+-    onShowDiff: () -> Unit,
+-) {
+-    val (statusColor, statusLabel) = when (file.status) {
+-        GitRunner.FileStatus.MODIFIED -> Yellow to "M"
+-        GitRunner.FileStatus.ADDED -> Green to "A"
+-        GitRunner.FileStatus.REMOVED -> RedColor to "D"
+-        GitRunner.FileStatus.CHANGED -> Yellow to "C"
+-        GitRunner.FileStatus.UNTRACKED -> c.textTertiary to "?"
+-        GitRunner.FileStatus.MISSING -> RedColor to "!"
+-        GitRunner.FileStatus.CONFLICTING -> RedColor to "U"
+-        GitRunner.FileStatus.STAGED -> Green to "S"
+-    }
+-    
+-    val isStaged = file.status == GitRunner.FileStatus.STAGED
+-    
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(if (isStaged) c.bgItem else c.bgDeep, RoundedCornerShape(8.dp))
+-            .padding(8.dp),
+-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+-        verticalAlignment = Alignment.CenterVertically,
+-    ) {
+-        Checkbox(
+-            checked = isSelected,
+-            onCheckedChange = { onToggleSelect() },
+-            colors = CheckboxDefaults.colors(checkedColor = Coral),
+-            modifier = Modifier.size(20.dp),
+-        )
+-        
+-        Text(
+-            statusLabel,
+-            fontSize = 11.sp,
+-            color = statusColor,
+-            fontWeight = FontWeight.Bold,
+-            modifier = Modifier
+-                .background(statusColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+-                .padding(horizontal = 5.dp, vertical = 1.dp),
+-        )
+-        
+-        Column(
+-            modifier = Modifier.weight(1f),
+-            verticalArrangement = Arrangement.spacedBy(2.dp),
+-        ) {
+-            Text(
+-                file.path,
+-                fontSize = 12.sp,
+-                color = c.textPrimary,
+-                fontFamily = FontFamily.Monospace,
+-                maxLines = 1,
+-                overflow = TextOverflow.Ellipsis,
+-            )
+-        }
+-        
+-        Row(
+-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+-            verticalAlignment = Alignment.CenterVertically,
+-        ) {
+-            IconButton(
+-                onClick = onShowDiff,
+-                modifier = Modifier.size(28.dp),
+-            ) {
+-                Icon(Icons.Default.Visibility, null, tint = BlueColor, modifier = Modifier.size(16.dp))
+-            }
+-            
+-            if (isStaged) {
+-                IconButton(
+-                    onClick = onUnstage,
+-                    modifier = Modifier.size(28.dp),
+-                ) {
+-                    Icon(Icons.Default.RemoveCircle, null, tint = Yellow, modifier = Modifier.size(16.dp))
+-                }
+-            } else {
+-                IconButton(
+-                    onClick = onStage,
+-                    modifier = Modifier.size(28.dp),
+-                ) {
+-                    Icon(Icons.Default.AddCircle, null, tint = Green, modifier = Modifier.size(16.dp))
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun CommitCard(
+-    c: GmColors,
+-    commitMessage: String,
+-    onCommitMessageChange: (String) -> Unit,
+-    isCommitting: Boolean,
+-    onCommit: () -> Unit,
+-) {
+-    Card(
+-        modifier = Modifier.fillMaxWidth(),
+-        colors = CardDefaults.cardColors(containerColor = c.bgCard),
+-        shape = RoundedCornerShape(16.dp),
+-    ) {
+-        Column(
+-            modifier = Modifier.padding(16.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Text("提交", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-            
+-            OutlinedTextField(
+-                value = commitMessage,
+-                onValueChange = onCommitMessageChange,
+-                modifier = Modifier.fillMaxWidth(),
+-                placeholder = { Text("输入提交信息...", color = c.textTertiary) },
+-                minLines = 2,
+-                maxLines = 4,
+-                colors = OutlinedTextFieldDefaults.colors(
+-                    focusedContainerColor = c.bgDeep,
+-                    unfocusedContainerColor = c.bgDeep,
+-                    focusedBorderColor = Coral,
+-                    unfocusedBorderColor = c.border,
+-                ),
+-                shape = RoundedCornerShape(12.dp),
+-            )
+-            
+-            Button(
+-                onClick = onCommit,
+-                modifier = Modifier.fillMaxWidth(),
+-                enabled = commitMessage.isNotBlank() && !isCommitting,
+-                colors = ButtonDefaults.buttonColors(containerColor = Coral),
+-                shape = RoundedCornerShape(12.dp),
+-            ) {
+-                if (isCommitting) {
+-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = c.textPrimary)
+-                } else {
+-                    Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
+-                    Spacer(Modifier.width(8.dp))
+-                    Text("提交")
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun CommitHistoryCard(
+-    c: GmColors,
+-    commitHistory: List<GitRunner.CommitInfo>,
+-    onCommitClick: (GitRunner.CommitInfo) -> Unit,
+-) {
+-    var isExpanded by remember { mutableStateOf(false) }
+-    
+-    Card(
+-        modifier = Modifier.fillMaxWidth(),
+-        colors = CardDefaults.cardColors(containerColor = c.bgCard),
+-        shape = RoundedCornerShape(16.dp),
+-    ) {
+-        Column(
+-            modifier = Modifier.padding(16.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Row(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .clickable { isExpanded = !isExpanded },
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.SpaceBetween,
+-            ) {
+-                Text("提交历史", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-                
+-                Icon(
+-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+-                    contentDescription = null,
+-                    tint = c.textSecondary,
+-                    modifier = Modifier.size(24.dp),
+-                )
+-            }
+-            
+-            if (isExpanded) {
+-                if (commitHistory.isEmpty()) {
+-                    Text("暂无提交记录", fontSize = 12.sp, color = c.textTertiary)
+-                } else {
+-                    Column(
+-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+-                    ) {
+-                        commitHistory.take(10).forEach { commit ->
+-                            CommitHistoryItem(
+-                                commit = commit,
+-                                c = c,
+-                                onClick = { onCommitClick(commit) },
+-                            )
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun CommitHistoryItem(
+-    commit: GitRunner.CommitInfo,
+-    c: GmColors,
+-    onClick: () -> Unit,
+-) {
+-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+-    
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(c.bgDeep, RoundedCornerShape(8.dp))
+-            .clickable(onClick = onClick)
+-            .padding(12.dp),
+-        verticalAlignment = Alignment.Top,
+-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+-    ) {
+-        Icon(
+-            Icons.Default.CheckCircle,
+-            null,
+-            tint = Coral,
+-            modifier = Modifier.size(20.dp),
+-        )
+-        
+-        Column(
+-            modifier = Modifier.weight(1f),
+-            verticalArrangement = Arrangement.spacedBy(4.dp),
+-        ) {
+-            Text(
+-                commit.message,
+-                fontSize = 13.sp,
+-                color = c.textPrimary,
+-                fontWeight = FontWeight.Medium,
+-                maxLines = 2,
+-                overflow = TextOverflow.Ellipsis,
+-            )
+-            
+-            Row(
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                Text(
+-                    commit.shortSha,
+-                    fontSize = 11.sp,
+-                    color = Coral,
+-                    fontFamily = FontFamily.Monospace,
+-                    modifier = Modifier
+-                        .background(CoralDim, RoundedCornerShape(4.dp))
+-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+-                )
+-                
+-                Text(
+-                    commit.author,
+-                    fontSize = 11.sp,
+-                    color = c.textSecondary,
+-                )
+-                
+-                Text(
+-                    "·",
+-                    fontSize = 11.sp,
+-                    color = c.textTertiary,
+-                )
+-                
+-                Text(
+-                    dateFormat.format(commit.time),
+-                    fontSize = 11.sp,
+-                    color = c.textTertiary,
+-                )
+-            }
+-        }
+-    }
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun CommitDetailSheet(
+-    commit: GitRunner.CommitInfo,
+-    c: GmColors,
+-    repoPath: String,
+-    commitChangedFiles: List<GitRunner.ChangedFile>,
+-    onReset: (String, String) -> Unit,
+-    onShowDiff: (String) -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+-    var showResetConfirm by remember { mutableStateOf(false) }
+-    
+-    ModalBottomSheet(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        dragHandle = { BottomSheetDefaults.DragHandle(color = c.border) },
+-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-    ) {
+-        Column(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .verticalScroll(rememberScrollState())
+-                .padding(horizontal = 16.dp)
+-                .padding(bottom = 32.dp),
+-            verticalArrangement = Arrangement.spacedBy(12.dp),
+-        ) {
+-            Row(
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                Text(
+-                    commit.shortSha,
+-                    fontSize = 12.sp,
+-                    color = Coral,
+-                    fontFamily = FontFamily.Monospace,
+-                    modifier = Modifier
+-                        .background(CoralDim, RoundedCornerShape(4.dp))
+-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+-                )
+-                Spacer(Modifier.weight(1f))
+-            }
+-            
+-            Spacer(Modifier.height(4.dp))
+-            
+-            Text(
+-                commit.message,
+-                fontSize = 14.sp,
+-                color = c.textPrimary,
+-                lineHeight = 22.sp,
+-                fontWeight = FontWeight.Medium,
+-            )
+-            
+-            GmDivider()
+-            
+-            Row(
+-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+-                verticalAlignment = Alignment.CenterVertically,
+-            ) {
+-                Icon(Icons.Default.Person, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+-                Text(commit.author, fontSize = 12.sp, color = c.textSecondary)
+-                Spacer(Modifier.weight(1f))
+-                Text(dateFormat.format(commit.time), fontSize = 11.sp, color = c.textTertiary)
+-            }
+-            
+-            GmDivider()
+-            
+-            Text("变更文件 (${commitChangedFiles.size})", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-            
+-            if (commitChangedFiles.isEmpty()) {
+-                Text("没有变更文件", fontSize = 12.sp, color = c.textTertiary)
+-            } else {
+-                Column(
+-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+-                ) {
+-                    commitChangedFiles.forEach { file ->
+-                        val (statusColor, statusLabel) = when (file.status) {
+-                            GitRunner.FileStatus.MODIFIED -> Yellow to "M"
+-                            GitRunner.FileStatus.ADDED -> Green to "A"
+-                            GitRunner.FileStatus.REMOVED -> RedColor to "D"
+-                            GitRunner.FileStatus.CHANGED -> Yellow to "C"
+-                            GitRunner.FileStatus.UNTRACKED -> c.textTertiary to "?"
+-                            GitRunner.FileStatus.MISSING -> RedColor to "!"
+-                            GitRunner.FileStatus.CONFLICTING -> RedColor to "U"
+-                            GitRunner.FileStatus.STAGED -> Green to "S"
+-                        }
+-                        
+-                        Row(
+-                            modifier = Modifier
+-                                .fillMaxWidth()
+-                                .background(c.bgDeep, RoundedCornerShape(8.dp))
+-                                .clickable { onShowDiff(file.path) }
+-                                .padding(10.dp),
+-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                            verticalAlignment = Alignment.CenterVertically,
+-                        ) {
+-                            Text(
+-                                statusLabel,
+-                                fontSize = 11.sp,
+-                                color = statusColor,
+-                                fontWeight = FontWeight.Bold,
+-                                modifier = Modifier
+-                                    .background(statusColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+-                            )
+-                            
+-                            Text(
+-                                file.path,
+-                                fontSize = 12.sp,
+-                                color = c.textPrimary,
+-                                fontFamily = FontFamily.Monospace,
+-                                maxLines = 1,
+-                                overflow = TextOverflow.Ellipsis,
+-                                modifier = Modifier.weight(1f),
+-                            )
+-                            
+-                            Icon(
+-                                Icons.Default.Visibility,
+-                                null,
+-                                tint = BlueColor,
+-                                modifier = Modifier.size(16.dp),
+-                            )
+-                        }
+-                    }
+-                }
+-            }
+-            
+-            GmDivider()
+-            
+-            Row(
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-            ) {
+-                Button(
+-                    onClick = { showResetConfirm = true },
+-                    modifier = Modifier.weight(1f),
+-                    colors = ButtonDefaults.buttonColors(containerColor = RedColor),
+-                    shape = RoundedCornerShape(10.dp),
+-                ) {
+-                    Icon(Icons.Default.Restore, null, modifier = Modifier.size(16.dp))
+-                    Spacer(Modifier.width(4.dp))
+-                    Text("重置", fontSize = 13.sp)
+-                }
+-            }
+-        }
+-    }
+-    
+-    if (showResetConfirm) {
+-        AlertDialog(
+-            onDismissRequest = { showResetConfirm = false },
+-            containerColor = c.bgCard,
+-            title = { Text("重置提交", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+-            text = {
+-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    Text(
+-                        "确认重置到提交 ${commit.shortSha}？",
+-                        fontSize = 12.sp,
+-                        color = c.textSecondary,
+-                    )
+-                    Text(
+-                        "选择重置模式：",
+-                        fontSize = 12.sp,
+-                        color = c.textTertiary,
+-                    )
+-                }
+-            },
+-            confirmButton = {
+-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+-                    TextButton(
+-                        onClick = {
+-                            onReset(commit.sha, "soft")
+-                            showResetConfirm = false
+-                        },
+-                    ) {
+-                        Text("Soft（保留更改）", color = Coral)
+-                    }
+-                    TextButton(
+-                        onClick = {
+-                            onReset(commit.sha, "mixed")
+-                            showResetConfirm = false
+-                        },
+-                    ) {
+-                        Text("Mixed（默认）", color = BlueColor)
+-                    }
+-                    TextButton(
+-                        onClick = {
+-                            onReset(commit.sha, "hard")
+-                            showResetConfirm = false
+-                        },
+-                    ) {
+-                        Text("Hard（丢弃更改）", color = RedColor)
+-                    }
+-                }
+-            },
+-            dismissButton = {
+-                TextButton(onClick = { showResetConfirm = false }) {
+-                    Text("取消", color = c.textSecondary)
+-                }
+-            },
+-        )
+-    }
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun BranchManagerSheet(
+-    repo: LocalRepo,
+-    c: GmColors,
+-    branches: List<GitRunner.BranchInfo>,
+-    currentBranch: String,
+-    onCheckout: (String) -> Unit,
+-    onCreate: () -> Unit,
+-    onDelete: (String) -> Unit,
+-    onRename: (String) -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    ModalBottomSheet(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        dragHandle = { BottomSheetDefaults.DragHandle(color = c.border) },
+-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-    ) {
+-        Column(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(horizontal = 16.dp)
+-                .padding(bottom = 32.dp),
+-        ) {
+-            Text(
+-                "分支管理",
+-                fontSize = 16.sp,
+-                color = c.textPrimary,
+-                fontWeight = FontWeight.SemiBold,
+-                modifier = Modifier.padding(vertical = 8.dp),
+-            )
+-            
+-            Spacer(Modifier.height(8.dp))
+-            
+-            Button(
+-                onClick = onCreate,
+-                modifier = Modifier.fillMaxWidth(),
+-                colors = ButtonDefaults.buttonColors(containerColor = CoralDim, contentColor = Coral),
+-                shape = RoundedCornerShape(12.dp),
+-            ) {
+-                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+-                Spacer(Modifier.width(6.dp))
+-                Text("新建分支", fontSize = 13.sp)
+-            }
+-            
+-            Spacer(Modifier.height(12.dp))
+-            
+-            LazyColumn(
+-                modifier = Modifier.fillMaxWidth(),
+-                verticalArrangement = Arrangement.spacedBy(6.dp),
+-            ) {
+-                items(branches.filter { !it.isRemote }) { branch ->
+-                    BranchItem(
+-                        branchName = branch.name,
+-                        isCurrent = branch.isCurrent,
+-                        c = c,
+-                        onCheckout = { onCheckout(branch.name) },
+-                        onRename = { onRename(branch.name) },
+-                        onDelete = { onDelete(branch.name) },
+-                    )
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun BranchItem(
+-    branchName: String,
+-    isCurrent: Boolean,
+-    c: GmColors,
+-    onCheckout: () -> Unit,
+-    onRename: () -> Unit,
+-    onDelete: () -> Unit,
+-) {
+-    var showMenu by remember { mutableStateOf(false) }
+-    
+-    Row(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .background(
+-                if (isCurrent) CoralDim else c.bgItem,
+-                RoundedCornerShape(12.dp),
+-            )
+-            .then(
+-                if (!isCurrent) {
+-                    Modifier.clickable(onClick = onCheckout)
+-                } else {
+-                    Modifier
+-                }
+-            )
+-            .padding(horizontal = 14.dp, vertical = 11.dp),
+-        verticalAlignment = Alignment.CenterVertically,
+-    ) {
+-        Icon(
+-            Icons.Default.AccountTree,
+-            null,
+-            tint = if (isCurrent) Coral else c.textTertiary,
+-            modifier = Modifier.size(15.dp),
+-        )
+-        
+-        Spacer(Modifier.width(8.dp))
+-        
+-        Column(Modifier.weight(1f)) {
+-            Text(
+-                branchName,
+-                fontSize = 13.sp,
+-                color = if (isCurrent) Coral else c.textPrimary,
+-                fontFamily = FontFamily.Monospace,
+-            )
+-        }
+-        
+-        if (isCurrent) {
+-            GmBadge("当前", CoralDim, Coral)
+-            Spacer(Modifier.width(4.dp))
+-        }
+-        
+-        Box {
+-            IconButton(
+-                onClick = { showMenu = true },
+-                modifier = Modifier.size(28.dp),
+-            ) {
+-                Icon(
+-                    Icons.Default.MoreVert,
+-                    null,
+-                    tint = c.textTertiary,
+-                    modifier = Modifier.size(16.dp),
+-                )
+-            }
+-            
+-            DropdownMenu(
+-                expanded = showMenu,
+-                onDismissRequest = { showMenu = false },
+-                modifier = Modifier.background(c.bgCard),
+-            ) {
+-                if (!isCurrent) {
+-                    DropdownMenuItem(
+-                        text = { Text("切换到此分支", fontSize = 13.sp, color = c.textPrimary) },
+-                        leadingIcon = { Icon(Icons.Default.AccountTree, null, tint = BlueColor, modifier = Modifier.size(15.dp)) },
+-                        onClick = { onCheckout(); showMenu = false },
+-                    )
+-                }
+-                
+-                DropdownMenuItem(
+-                    text = { Text("重命名", fontSize = 13.sp, color = c.textPrimary) },
+-                    leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null, tint = c.textSecondary, modifier = Modifier.size(15.dp)) },
+-                    onClick = { onRename(); showMenu = false },
+-                )
+-                
+-                if (!isCurrent) {
+-                    DropdownMenuItem(
+-                        text = { Text("删除分支", fontSize = 13.sp, color = RedColor) },
+-                        leadingIcon = { Icon(Icons.Default.Delete, null, tint = RedColor, modifier = Modifier.size(15.dp)) },
+-                        onClick = { onDelete(); showMenu = false },
+-                    )
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun NewBranchDialog(
+-    c: GmColors,
+-    onConfirm: (String) -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    var branchName by remember { mutableStateOf("") }
+-    
+-    AlertDialog(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        title = { Text("新建分支", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+-        text = {
+-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                Text(
+-                    "请输入新的分支名称。",
+-                    fontSize = 12.sp,
+-                    color = c.textSecondary,
+-                )
+-                OutlinedTextField(
+-                    value = branchName,
+-                    onValueChange = { branchName = it },
+-                    singleLine = true,
+-                    modifier = Modifier.fillMaxWidth(),
+-                    placeholder = { Text("feature/my-branch", color = c.textTertiary) },
+-                    shape = RoundedCornerShape(10.dp),
+-                    colors = OutlinedTextFieldDefaults.colors(
+-                        focusedBorderColor = BlueColor,
+-                        unfocusedBorderColor = c.border,
+-                        focusedTextColor = c.textPrimary,
+-                        unfocusedTextColor = c.textPrimary,
+-                        focusedContainerColor = c.bgItem,
+-                        unfocusedContainerColor = c.bgItem,
+-                    ),
+-                )
+-            }
+-        },
+-        confirmButton = {
+-            TextButton(
+-                onClick = { if (branchName.isNotBlank()) onConfirm(branchName) },
+-                enabled = branchName.isNotBlank(),
+-            ) {
+-                Text("创建", color = Coral)
+-            }
+-        },
+-        dismissButton = {
+-            TextButton(onClick = onDismiss) {
+-                Text("取消", color = c.textSecondary)
+-            }
+-        },
+-    )
+-}
+-
+-@Composable
+-private fun DeleteBranchDialog(
+-    branchName: String,
+-    c: GmColors,
+-    onConfirm: () -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    AlertDialog(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        title = { Text("删除分支", color = c.textPrimary) },
+-        text = { Text("确认删除分支 \"$branchName\"？此操作不可撤销。", color = c.textSecondary) },
+-        confirmButton = {
+-            Button(
+-                onClick = onConfirm,
+-                colors = ButtonDefaults.buttonColors(containerColor = RedColor),
+-            ) {
+-                Text("删除")
+-            }
+-        },
+-        dismissButton = {
+-            TextButton(onClick = onDismiss) {
+-                Text("取消", color = c.textSecondary)
+-            }
+-        },
+-    )
+-}
+-
+-@Composable
+-private fun RenameBranchDialog(
+-    oldName: String,
+-    c: GmColors,
+-    onConfirm: (String) -> Unit,
+-    onDismiss: () -> Unit,
+-) {
+-    var newName by remember { mutableStateOf(oldName) }
+-    
+-    AlertDialog(
+-        onDismissRequest = onDismiss,
+-        containerColor = c.bgCard,
+-        title = { Text("重命名分支", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+-        text = {
+-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                Text(
+-                    "当前分支：$oldName",
+-                    fontSize = 12.sp,
+-                    color = c.textSecondary,
+-                    fontFamily = FontFamily.Monospace,
+-                )
+-                OutlinedTextField(
+-                    value = newName,
+-                    onValueChange = { newName = it },
+-                    singleLine = true,
+-                    modifier = Modifier.fillMaxWidth(),
+-                    label = { Text("新名称") },
+-                    shape = RoundedCornerShape(10.dp),
+-                    colors = OutlinedTextFieldDefaults.colors(
+-                        focusedBorderColor = BlueColor,
+-                        unfocusedBorderColor = c.border,
+-                        focusedTextColor = c.textPrimary,
+-                        unfocusedTextColor = c.textPrimary,
+-                        focusedContainerColor = c.bgItem,
+-                        unfocusedContainerColor = c.bgItem,
+-                    ),
+-                )
+-            }
+-        },
+-        confirmButton = {
+-            TextButton(
+-                onClick = { if (newName.isNotBlank() && newName != oldName) onConfirm(newName) },
+-                enabled = newName.isNotBlank() && newName != oldName,
+-            ) {
+-                Text("重命名", color = Coral)
+-            }
+-        },
+-        dismissButton = {
+-            TextButton(onClick = onDismiss) {
+-                Text("取消", color = c.textSecondary)
+-            }
+-        },
+-    )
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun FileDiffSheet(
+-    filename: String,
+-    patch: String,
+-    c: GmColors,
+-    onDismiss: () -> Unit,
+-) {
+-    ModalBottomSheet(
+-        onDismissRequest = onDismiss,
+-        containerColor = Color(0xFF0D1117),
+-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFF30363D)) },
+-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-    ) {
+-        Column(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(horizontal = 12.dp)
+-                .padding(bottom = 32.dp),
+-        ) {
+-            Row(
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                modifier = Modifier.padding(vertical = 10.dp),
+-            ) {
+-                Icon(
+-                    Icons.Default.Description,
+-                    null,
+-                    tint = Color(0xFF8B949E),
+-                    modifier = Modifier.size(16.dp),
+-                )
+-                Text(
+-                    filename,
+-                    fontSize = 13.sp,
+-                    color = Color(0xFFE6EDF3),
+-                    fontFamily = FontFamily.Monospace,
+-                    modifier = Modifier.weight(1f),
+-                )
+-            }
+-            
+-            HorizontalDivider(color = Color(0xFF30363D), thickness = 0.5.dp)
+-            Spacer(Modifier.height(8.dp))
+-            
+-            val lines = patch.lines()
+-            Column(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .verticalScroll(rememberScrollState())
+-                    .horizontalScroll(rememberScrollState()),
+-            ) {
+-                lines.forEach { line ->
+-                    val (bg, fg) = when {
+-                        line.startsWith("+") && !line.startsWith("+++") ->
+-                            Color(0xFF0D4A29) to Color(0xFF85E89D)
+-                        line.startsWith("-") && !line.startsWith("---") ->
+-                            Color(0xFF430D18) to Color(0xFFFFA198)
+-                        line.startsWith("@@") ->
+-                            Color(0xFF1B3A5E) to Color(0xFF79C0FF)
+-                        else -> Color.Transparent to Color(0xFF8B949E)
+-                    }
+-                    Text(
+-                        text = line,
+-                        fontSize = 11.sp,
+-                        color = fg,
+-                        fontFamily = FontFamily.Monospace,
+-                        lineHeight = 16.sp,
+-                        modifier = Modifier
+-                            .fillMaxWidth()
+-                            .background(bg)
+-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+-                    )
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun ConflictCheckSheet(
+-    checkResult: GitRunner.ConflictCheckResult,
+-    c: GmColors,
+-    onContinue: () -> Unit,
+-    onCancel: () -> Unit,
+-) {
+-    ModalBottomSheet(
+-        onDismissRequest = onCancel,
+-        containerColor = c.bgCard,
+-        dragHandle = { BottomSheetDefaults.DragHandle(color = c.border) },
+-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+-    ) {
+-        Column(
+-            modifier = Modifier
+-                .fillMaxWidth()
+-                .padding(horizontal = 16.dp)
+-                .padding(bottom = 32.dp),
+-            verticalArrangement = Arrangement.spacedBy(16.dp),
+-        ) {
+-            Row(
+-                verticalAlignment = Alignment.CenterVertically,
+-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+-            ) {
+-                Icon(
+-                    Icons.Default.Warning,
+-                    null,
+-                    tint = if (checkResult.isConflicting) RedColor else Yellow,
+-                    modifier = Modifier.size(24.dp),
+-                )
+-                Text(
+-                    text = if (checkResult.isConflicting) "检测到冲突" else "检测到变更",
+-                    fontSize = 18.sp,
+-                    fontWeight = FontWeight.Bold,
+-                    color = c.textPrimary,
+-                )
+-            }
+-            
+-            GmDivider()
+-            
+-            Column(
+-                verticalArrangement = Arrangement.spacedBy(12.dp),
+-            ) {
+-                if (checkResult.hasLocalChanges) {
+-                    Row(
+-                        modifier = Modifier.fillMaxWidth(),
+-                        horizontalArrangement = Arrangement.SpaceBetween,
+-                        verticalAlignment = Alignment.CenterVertically,
+-                    ) {
+-                        Row(
+-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                            verticalAlignment = Alignment.CenterVertically,
+-                        ) {
+-                            Icon(
+-                                Icons.Default.Edit,
+-                                null,
+-                                tint = Yellow,
+-                                modifier = Modifier.size(18.dp),
+-                            )
+-                            Text(
+-                                text = "本地有未提交的变更",
+-                                fontSize = 14.sp,
+-                                color = c.textPrimary,
+-                            )
+-                        }
+-                    }
+-                }
+-                
+-                if (checkResult.hasRemoteChanges) {
+-                    Row(
+-                        modifier = Modifier.fillMaxWidth(),
+-                        horizontalArrangement = Arrangement.SpaceBetween,
+-                        verticalAlignment = Alignment.CenterVertically,
+-                    ) {
+-                        Row(
+-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                            verticalAlignment = Alignment.CenterVertically,
+-                        ) {
+-                            Icon(
+-                                Icons.Default.Cloud,
+-                                null,
+-                                tint = BlueColor,
+-                                modifier = Modifier.size(18.dp),
+-                            )
+-                            Text(
+-                                text = "远程有新的变更",
+-                                fontSize = 14.sp,
+-                                color = c.textPrimary,
+-                            )
+-                        }
+-                    }
+-                }
+-                
+-                if (checkResult.localCommitsAhead > 0) {
+-                    Row(
+-                        modifier = Modifier.fillMaxWidth(),
+-                        horizontalArrangement = Arrangement.SpaceBetween,
+-                        verticalAlignment = Alignment.CenterVertically,
+-                    ) {
+-                        Text(
+-                            text = "本地领先远程",
+-                            fontSize = 14.sp,
+-                            color = c.textSecondary,
+-                        )
+-                        Text(
+-                            text = "${checkResult.localCommitsAhead} 个提交",
+-                            fontSize = 14.sp,
+-                            color = Green,
+-                            fontWeight = FontWeight.Bold,
+-                        )
+-                    }
+-                }
+-                
+-                if (checkResult.remoteCommitsAhead > 0) {
+-                    Row(
+-                        modifier = Modifier.fillMaxWidth(),
+-                        horizontalArrangement = Arrangement.SpaceBetween,
+-                        verticalAlignment = Alignment.CenterVertically,
+-                    ) {
+-                        Text(
+-                            text = "远程领先本地",
+-                            fontSize = 14.sp,
+-                            color = c.textSecondary,
+-                        )
+-                        Text(
+-                            text = "${checkResult.remoteCommitsAhead} 个提交",
+-                            fontSize = 14.sp,
+-                            color = RedColor,
+-                            fontWeight = FontWeight.Bold,
+-                        )
+-                    }
+-                }
+-            }
+-            
+-            GmDivider()
+-            
+-            Text(
+-                text = if (checkResult.isConflicting) {
+-                    "本地和远程都有变更，继续操作可能会产生冲突。建议先提交本地变更或拉取远程变更。"
+-                } else {
+-                    "检测到远程有新的变更，建议先拉取再操作。"
+-                },
+-                fontSize = 13.sp,
+-                color = c.textTertiary,
+-                lineHeight = 18.sp,
+-            )
+-            
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+-            ) {
+-                OutlinedButton(
+-                    onClick = onCancel,
+-                    modifier = Modifier.weight(1f),
+-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
+-                    shape = RoundedCornerShape(12.dp),
+-                ) {
+-                    Text("取消")
+-                }
+-                
+-                Button(
+-                    onClick = onContinue,
+-                    modifier = Modifier.weight(1f),
+-                    colors = ButtonDefaults.buttonColors(
+-                        containerColor = if (checkResult.isConflicting) RedColor else Coral
+-                    ),
+-                    shape = RoundedCornerShape(12.dp),
+-                ) {
+-                    Text("继续")
+-                }
+-            }
+-        }
+-    }
+-}
+diff --git a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoListScreen.kt b/app/src/main/java/com/gitmob/android/ui/local/LocalRepoListScreen.kt
+deleted file mode 100644
+index 41fbdcd3858d19bfbc1d150e38b414d7c101fd25..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoListScreen.kt
++++ /dev/null
+@@ -1,290 +0,0 @@
+-package com.gitmob.android.ui.local
+-
+-import androidx.compose.animation.animateColorAsState
+-import com.gitmob.android.ui.filepicker.BookmarkPath
+-import androidx.compose.runtime.collectAsState
+-import androidx.compose.foundation.background
+-import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.layout.*
+-import androidx.compose.foundation.lazy.LazyColumn
+-import androidx.compose.foundation.lazy.items
+-import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.*
+-import androidx.compose.material3.*
+-import androidx.compose.runtime.*
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.text.font.FontFamily
+-import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
+-import com.gitmob.android.local.LocalRepo
+-import com.gitmob.android.local.LocalRepoStatus
+-import com.gitmob.android.ui.common.*
+-import com.gitmob.android.ui.theme.*
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-fun LocalRepoListScreen(
+-    rootEnabled: Boolean,
+-    vm: LocalRepoViewModel,
+-    onShowNewProjectPicker: () -> Unit = {},
+-    onRepoClick: (String) -> Unit = {},
+-) {
+-    val c = LocalGmColors.current
+-    val state by vm.state.collectAsState()
+-    val customBookmarks by vm.customBookmarks.collectAsState()
+-
+-    state.toast?.let { msg ->
+-        LaunchedEffect(msg) { kotlinx.coroutines.delay(2500); vm.clearToast() }
+-    }
+-
+-    Box(modifier = Modifier.fillMaxSize()) {
+-        Scaffold(
+-            containerColor = c.bgDeep,
+-            topBar = {
+-                TopAppBar(
+-                    title = { Text("本地仓库", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary) },
+-                    actions = {
+-                        // 新建本地项目
+-                        IconButton(onClick = onShowNewProjectPicker) {
+-                            Icon(Icons.Default.CreateNewFolder, null, tint = Coral)
+-                        }
+-                        // 导入已有目录
+-                        IconButton(onClick = vm::showFilePicker) {
+-                            Icon(Icons.Default.FolderOpen, null, tint = c.textSecondary)
+-                        }
+-                    },
+-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = c.bgDeep),
+-                )
+-            },
+-            snackbarHost = {
+-                state.toast?.let {
+-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+-                        Snackbar(modifier = Modifier.padding(top = 80.dp, start = 16.dp, end = 16.dp),
+-                            containerColor = c.bgCard, contentColor = c.textPrimary) { Text(it) }
+-                    }
+-                }
+-            },
+-        ) { padding ->
+-            if (state.repos.isEmpty()) {
+-                EmptyLocalState(
+-                    c = c,
+-                    onImport = vm::showFilePicker,
+-                    onNew = onShowNewProjectPicker,
+-                )
+-            } else {
+-                LazyColumn(
+-                    modifier = Modifier.padding(padding),
+-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+-                ) {
+-                    items(state.repos, key = { it.id }) { repo ->
+-                        SwipeableLocalRepoCard(
+-                            repo = repo, c = c,
+-                            onScan = { vm.scanRepo(repo.id) },
+-                            onRemove = { vm.removeRepo(repo.id) },
+-                            onClick = { onRepoClick(repo.id) },
+-                        )
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun SwipeableLocalRepoCard(
+-    repo: LocalRepo, c: GmColors,
+-    onScan: () -> Unit, onRemove: () -> Unit,
+-    onClick: () -> Unit,
+-) {
+-    var showDeleteDialog by remember { mutableStateOf(false) }
+-
+-    val dismissState = rememberSwipeToDismissBoxState()
+-
+-    LaunchedEffect(dismissState.targetValue) {
+-        if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
+-            showDeleteDialog = true
+-            dismissState.reset()
+-        }
+-    }
+-
+-    SwipeToDismissBox(
+-        state = dismissState,
+-        enableDismissFromStartToEnd = false,
+-        backgroundContent = {
+-            val color by animateColorAsState(
+-                if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) RedColor else c.border,
+-                label = "swipe_bg",
+-            )
+-            Box(
+-                modifier = Modifier.fillMaxSize().background(color, RoundedCornerShape(14.dp)),
+-                contentAlignment = Alignment.CenterEnd,
+-            ) {
+-                Column(
+-                    horizontalAlignment = Alignment.CenterHorizontally,
+-                    modifier = Modifier.padding(end = 20.dp),
+-                ) {
+-                    Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(22.dp))
+-                    Text("删除", fontSize = 11.sp, color = Color.White, modifier = Modifier.padding(top = 3.dp))
+-                }
+-            }
+-        },
+-    ) {
+-        LocalRepoCardContent(repo = repo, c = c, onScan = onScan, onClick = onClick)
+-    }
+-
+-    if (showDeleteDialog) {
+-        DeleteLocalRepoDialog(
+-            repoName = repo.name,
+-            onConfirm = { onRemove(); showDeleteDialog = false },
+-            onDismiss = { showDeleteDialog = false },
+-            c = c,
+-        )
+-    }
+-}
+-
+-@Composable
+-private fun LocalRepoCardContent(
+-    repo: LocalRepo, c: GmColors,
+-    onScan: () -> Unit,
+-    onClick: () -> Unit,
+-) {
+-    var showMenu by remember { mutableStateOf(false) }
+-
+-    val (statusColor, statusLabel) = when (repo.status) {
+-        LocalRepoStatus.GIT_INITIALIZED -> Green to "已初始化"
+-        LocalRepoStatus.PENDING_INIT    -> Yellow to "待初始化"
+-        LocalRepoStatus.WORKING         -> BlueColor to "处理中…"
+-        LocalRepoStatus.ERROR           -> RedColor to "错误"
+-    }
+-
+-    val isSensitive = repo.path.startsWith("/data") || repo.path.startsWith("/system")
+-    val borderColor = if (isSensitive) Color(0x30FF6B00) else Color.Transparent
+-
+-    Column(
+-        modifier = Modifier.fillMaxWidth()
+-            .background(c.bgCard, RoundedCornerShape(14.dp))
+-            .run { if (isSensitive) padding(1.dp).background(borderColor, RoundedCornerShape(14.dp)) else this }
+-            .padding(14.dp)
+-            .clickable(onClick = onClick),
+-    ) {
+-        Row(verticalAlignment = Alignment.CenterVertically) {
+-            Icon(Icons.Default.Folder, null, tint = if (isSensitive) Color(0xFFFF6B00) else Yellow,
+-                modifier = Modifier.size(20.dp))
+-            Spacer(Modifier.width(8.dp))
+-            Column(Modifier.weight(1f)) {
+-                Text(repo.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.textPrimary)
+-                Text(repo.path, fontSize = 10.sp, color = c.textTertiary,
+-                    fontFamily = FontFamily.Monospace, maxLines = 2)
+-            }
+-            GmBadge(statusLabel, statusColor.copy(alpha = 0.15f), statusColor)
+-            Spacer(Modifier.width(4.dp))
+-            Box {
+-                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(28.dp)) {
+-                    Icon(Icons.Default.MoreVert, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+-                }
+-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false },
+-                    modifier = Modifier.background(c.bgCard)) {
+-                    DropdownMenuItem(
+-                        text = { Text("重新扫描", fontSize = 13.sp, color = c.textPrimary) },
+-                        leadingIcon = { Icon(Icons.Default.Refresh, null, tint = c.textSecondary, modifier = Modifier.size(15.dp)) },
+-                        onClick = { onScan(); showMenu = false },
+-                    )
+-                }
+-            }
+-        }
+-
+-        Spacer(Modifier.height(10.dp))
+-
+-        if (repo.status == LocalRepoStatus.GIT_INITIALIZED) {
+-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+-                if (repo.currentBranch != null) {
+-                    Text(repo.currentBranch, fontSize = 11.sp, color = BlueColor,
+-                        fontFamily = FontFamily.Monospace,
+-                        modifier = Modifier.background(BlueDim, RoundedCornerShape(20.dp))
+-                            .padding(horizontal = 7.dp, vertical = 2.dp))
+-                }
+-                if (repo.lastCommit != null) {
+-                    Text(repo.lastCommit.take(40), fontSize = 11.sp, color = c.textTertiary, maxLines = 1)
+-                }
+-                if (repo.changedFilesCount != null) {
+-                    Text("${repo.changedFilesCount}个变动", fontSize = 11.sp, color = Coral,
+-                        fontFamily = FontFamily.Monospace,
+-                        modifier = Modifier.background(Coral.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+-                            .padding(horizontal = 7.dp, vertical = 2.dp))
+-                }
+-            }
+-            if (repo.remoteUrl != null) {
+-                Spacer(Modifier.height(4.dp))
+-                Text(
+-                    repo.remoteUrl.replace(Regex("https://[^@]+@"), "https://"),
+-                    fontSize = 10.sp, color = c.textTertiary, fontFamily = FontFamily.Monospace, maxLines = 1,
+-                )
+-            }
+-        } else if (repo.error != null) {
+-            Text(repo.error.take(80), fontSize = 11.sp, color = RedColor,
+-                modifier = Modifier.padding(top = 4.dp))
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun DeleteLocalRepoDialog(
+-    repoName: String,
+-    onConfirm: () -> Unit,
+-    onDismiss: () -> Unit,
+-    c: GmColors,
+-) {
+-    AlertDialog(
+-        onDismissRequest = onDismiss,
+-        title = { Text("删除本地仓库", color = c.textPrimary) },
+-        text = { Text("确定要从管理列表中移除 \"$repoName\" 吗？\n\n注意：此操作不会删除本地目录中的文件。", color = c.textSecondary) },
+-        confirmButton = {
+-            TextButton(onClick = onConfirm) {
+-                Text("删除", color = RedColor)
+-            }
+-        },
+-        dismissButton = {
+-            TextButton(onClick = onDismiss) {
+-                Text("取消", color = c.textSecondary)
+-            }
+-        },
+-        containerColor = c.bgCard,
+-    )
+-}
+-
+-@Composable
+-private fun EmptyLocalState(c: GmColors, onImport: () -> Unit, onNew: () -> Unit) {
+-    Column(
+-        modifier = Modifier.fillMaxSize().padding(32.dp),
+-        verticalArrangement = Arrangement.Center,
+-        horizontalAlignment = Alignment.CenterHorizontally,
+-    ) {
+-        Icon(Icons.Default.FolderOpen, null, tint = c.textTertiary, modifier = Modifier.size(56.dp))
+-        Spacer(Modifier.height(16.dp))
+-        Text("暂无本地仓库", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+-        Text("导入现有目录或新建项目开始管理本地代码", fontSize = 13.sp,
+-            color = c.textSecondary, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+-
+-        Button(onClick = onNew, modifier = Modifier.fillMaxWidth().height(48.dp),
+-            shape = RoundedCornerShape(14.dp),
+-            colors = ButtonDefaults.buttonColors(containerColor = Coral)) {
+-            Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+-            Spacer(Modifier.width(8.dp))
+-            Text("新建本地项目", fontWeight = FontWeight.SemiBold)
+-        }
+-        Spacer(Modifier.height(10.dp))
+-        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth().height(48.dp),
+-            shape = RoundedCornerShape(14.dp),
+-            border = androidx.compose.foundation.BorderStroke(1.dp, c.border)) {
+-            Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp), tint = c.textSecondary)
+-            Spacer(Modifier.width(8.dp))
+-            Text("导入本地目录", color = c.textSecondary)
+-        }
+-    }
+-}
+diff --git a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoViewModel.kt b/app/src/main/java/com/gitmob/android/ui/local/LocalRepoViewModel.kt
+deleted file mode 100644
+index 40b48eaffe698139abe7eb2fa5f187c69d8593ff..0000000000000000000000000000000000000000
+--- a/app/src/main/java/com/gitmob/android/ui/local/LocalRepoViewModel.kt
++++ /dev/null
+@@ -1,196 +0,0 @@
+-package com.gitmob.android.ui.local
+-
+-import android.app.Application
+-import androidx.lifecycle.AndroidViewModel
+-import androidx.lifecycle.viewModelScope
+-import com.gitmob.android.auth.TokenStorage
+-import com.gitmob.android.ui.filepicker.BookmarkPath
+-import com.gitmob.android.local.GitRunner
+-import com.gitmob.android.local.LocalRepo
+-import com.gitmob.android.local.LocalRepoStatus
+-import com.gitmob.android.local.LocalRepoStorage
+-import kotlinx.coroutines.flow.*
+-import kotlinx.coroutines.launch
+-import java.io.File
+-import kotlinx.coroutines.flow.map
+-import kotlinx.coroutines.flow.stateIn
+-import kotlinx.coroutines.flow.SharingStarted
+-
+-data class LocalRepoListState(
+-    val repos: List<LocalRepo> = emptyList(),
+-    val loading: Boolean = false,
+-    val toast: String? = null,
+-    val showFilePicker: Boolean = false,
+-    val showClonePicker: Boolean = false,   // 为克隆操作选择目标目录
+-    val pendingCloneUrl: String = "",       // 待克隆的 GitHub repo url
+-    // 每次关闭 picker 时递增，使 SaveableStateProvider key 变化，
+-    // 下次打开时 rememberSaveable 状态重置为初始值（初始目录）
+-    val filePickerSessionId: Int = 0,
+-    val clonePickerSessionId: Int = 0,
+-)
+-
+-class LocalRepoViewModel(app: Application) : AndroidViewModel(app) {
+-    private val storage = LocalRepoStorage(app)
+-    private val gson = com.google.gson.Gson()
+-    private val tokenStorage = TokenStorage(app)
+-    private val _state = MutableStateFlow(LocalRepoListState())
+-    val state = _state.asStateFlow()
+-
+-    private var token: String = ""
+-
+-    // 自定义书签（持久化在 DataStore）
+-    // JsonParser 逐元素解析书签列表，不依赖泛型签名，R8 安全
+-    val customBookmarks: kotlinx.coroutines.flow.StateFlow<List<BookmarkPath>> =
+-        tokenStorage.bookmarksJson.map { json ->
+-            try {
+-                if (json.isNullOrBlank()) emptyList()
+-                else {
+-                    val array = com.google.gson.JsonParser.parseString(json).asJsonArray
+-                    array.mapNotNull { element ->
+-                        try { gson.fromJson(element, BookmarkPath::class.java) }
+-                        catch (_: Exception) { null }
+-                    }
+-                }
+-            } catch (_: Exception) { emptyList() }
+-        }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+-
+-    init {
+-        viewModelScope.launch {
+-            storage.repos.collect { repos ->
+-                _state.update { it.copy(repos = repos) }
+-            }
+-        }
+-        viewModelScope.launch {
+-            tokenStorage.accessToken.collect { t ->
+-                token = t ?: ""
+-            }
+-        }
+-    }
+-
+-    /** 从文件选择器导入目录 */
+-    fun importDirectory(path: String) = viewModelScope.launch {
+-        try {
+-        val dir = File(path)
+-        if (!dir.exists() || !dir.isDirectory) {
+-            toast("路径无效：$path"); return@launch
+-        }
+-        val isGit = GitRunner.isGitRepo(path)
+-        val status = if (isGit) LocalRepoStatus.GIT_INITIALIZED else LocalRepoStatus.PENDING_INIT
+-        val repo = LocalRepo(
+-            id = storage.newId(), path = path, name = dir.name,
+-            status = status,
+-            currentBranch = if (isGit) GitRunner.currentBranch(path) else null,
+-            lastCommit = if (isGit) GitRunner.lastCommitMsg(path) else null,
+-            remoteUrl = if (isGit) GitRunner.remoteUrl(path) else null,
+-        )
+-        storage.addOrUpdate(repo)
+-        toast("已导入：${dir.name}")
+-        _state.update { it.copy(showFilePicker = false) }
+-        } catch (e: Exception) { toast("导入失败：${e.message}") }
+-    }
+-
+-    /** 新建本地项目（创建目录 + git init） */
+-    fun createLocalProject(path: String, name: String) = viewModelScope.launch {
+-        try {
+-        val dir = File(path, name)
+-        dir.mkdirs()
+-        val result = GitRunner.init(dir.absolutePath)
+-        val repo = LocalRepo(
+-            id = storage.newId(), path = dir.absolutePath, name = name,
+-            status = if (result.success) LocalRepoStatus.GIT_INITIALIZED else LocalRepoStatus.ERROR,
+-            currentBranch = "main",
+-            error = if (!result.success) result.error else null,
+-        )
+-        storage.addOrUpdate(repo)
+-        toast(if (result.success) "已创建：$name" else "初始化失败：${result.error}")
+-        } catch (e: Exception) { toast("创建失败：${e.message}") }
+-    }
+-
+-    /** 克隆远程仓库到选定目录 */
+-    fun cloneRepo(url: String, targetDir: String) = viewModelScope.launch {
+-        toast("克隆中…")
+-        val repoName = url.substringAfterLast("/").removeSuffix(".git")
+-        val fullTarget = "$targetDir/$repoName"
+-        val result = GitRunner.clone(url, fullTarget, token)
+-        if (result.success) {
+-            val repo = LocalRepo(
+-                id = storage.newId(), path = fullTarget, name = repoName,
+-                status = LocalRepoStatus.GIT_INITIALIZED,
+-                remoteUrl = url,
+-                currentBranch = GitRunner.currentBranch(fullTarget),
+-            )
+-            storage.addOrUpdate(repo)
+-            toast("克隆成功：$repoName")
+-        } else {
+-            toast("克隆失败：${result.error.take(100)}")
+-        }
+-    }
+-
+-    fun scanRepo(repoId: String) = viewModelScope.launch {
+-        val repo = _state.value.repos.find { it.id == repoId } ?: return@launch
+-        val isGit = GitRunner.isGitRepo(repo.path)
+-        // suspend 调用必须在协程体内完成，不能放进普通 lambda
+-        val branch    = if (isGit) GitRunner.currentBranch(repo.path) else null
+-        val lastMsg   = if (isGit) GitRunner.lastCommitMsg(repo.path) else null
+-        val remoteUrl = if (isGit) GitRunner.remoteUrl(repo.path) else null
+-        val changedFilesCount = if (isGit) GitRunner.getChangedFilesCount(repo.path) else null
+-        storage.update(repoId) {
+-            it.copy(
+-                status        = if (isGit) LocalRepoStatus.GIT_INITIALIZED else LocalRepoStatus.PENDING_INIT,
+-                currentBranch = branch,
+-                lastCommit    = lastMsg,
+-                remoteUrl     = remoteUrl,
+-                changedFilesCount = changedFilesCount,
+-            )
+-        }
+-    }
+-
+-    fun removeRepo(repoId: String) = viewModelScope.launch {
+-        storage.remove(repoId)
+-        toast("已移除")
+-    }
+-
+-    fun showFilePicker() = _state.update { it.copy(showFilePicker = true) }
+-    fun hideFilePicker() = _state.update { it.copy(showFilePicker = false, filePickerSessionId = it.filePickerSessionId + 1) }
+-
+-    fun startClone(repoUrl: String) {
+-        _state.update { it.copy(showClonePicker = true, pendingCloneUrl = repoUrl) }
+-    }
+-    fun hideClonePicker() = _state.update { it.copy(showClonePicker = false, pendingCloneUrl = "", clonePickerSessionId = it.clonePickerSessionId + 1) }
+-
+-    /** git reset --soft/mixed/hard <sha>（JGit 原生实现） */
+-    fun gitReset(repoId: String, sha: String, mode: String = "mixed") = viewModelScope.launch {
+-        val repo = _state.value.repos.find { it.id == repoId } ?: return@launch
+-        try {
+-            val result = GitRunner.reset(repo.path, sha, mode)
+-            if (result.success) {
+-                // 刷新状态
+-                val branch = GitRunner.currentBranch(repo.path)
+-                val last   = GitRunner.lastCommitMsg(repo.path)
+-                val updated = repo.copy(currentBranch = branch, lastCommit = last,
+-                    status = LocalRepoStatus.GIT_INITIALIZED)
+-                storage.addOrUpdate(updated)
+-                toast("✓ reset $mode 到 ${sha.take(7)}")
+-            } else {
+-                toast("reset 失败：${result.error.take(100)}")
+-            }
+-        } catch (e: Exception) {
+-            toast("reset 异常：${e.message}")
+-        }
+-    }
+-    fun clearToast() = _state.update { it.copy(toast = null) }
+-
+-    fun addBookmark(bm: BookmarkPath) = viewModelScope.launch {
+-        val current = customBookmarks.value.toMutableList()
+-        if (current.none { it.path == bm.path }) {
+-            current.add(bm)
+-            tokenStorage.saveBookmarksJson(gson.toJson(current))
+-        }
+-    }
+-
+-    fun removeBookmark(bm: BookmarkPath) = viewModelScope.launch {
+-        val updated = customBookmarks.value.filter { it.path != bm.path }
+-        tokenStorage.saveBookmarksJson(gson.toJson(updated))
+-    }
+-    private fun toast(msg: String) = _state.update { it.copy(toast = msg) }
+-}

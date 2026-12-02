@@ -1,7 +1,12 @@
 # GitMob Mod（改版源码仓库）
 
-这个仓库里的源码已经包含修改：重名默认覆盖、上传确认列表、清空仓库、zip 结构识别与镜像导入、
-设置项、包名 `com.gitmobmod.android`、关闭内置更新检测。
+这个仓库里的源码包含以下修改：
+
+- 上传重名默认覆盖、上传前确认列表、清空仓库、zip 结构识别与镜像导入；
+- 设置 → 上传：默认覆盖、镜像阈值；
+- **已移除「本地仓库」功能**（本地 Tab、导入/新建/克隆到本地、JGit 全部删除）；
+- 底部 Tab 为：**主页 / 仓库 / 设置**，原「远程」改名为「仓库」；
+- 包名 `com.gitmobmod.android`，应用名 GitMob Mod，关闭内置更新检测。
 
 ## 出 APK
 
@@ -18,20 +23,20 @@
 - **Settings → Actions → General → Workflow permissions** 选 “Read and write permissions”。
   首次构建会生成固定签名证书 `signing/personal.jks` 并提交回仓库；不提交的话每次构建签名都不同，
   新 APK 无法覆盖安装旧 APK。
-- 安装包名是 `com.gitmobmod.android`，可与官方版共存；但两者都注册 `gitmob://` 登录回调，
+- 安装包名是 `com.gitmobmod.android`，可与官方版共存；但两者都注册了 `gitmob://` 登录回调，
   点登录会弹二选一，建议卸载官方版或用 PAT 登录。
 
-## 目录说明
+## 两种仓库状态都支持
 
-- 源码本身已经打好补丁；
-- `patches/` 是同一套改动的补丁文件，仅用于以后“用新版上游源码覆盖本仓库”时由 CI 重新打补丁。
-  当前源码已含补丁，CI 会自动跳过打补丁。
-- 修改记录与上游基线见 `docs/MAINTENANCE.md`（如有）。
+- **源码已经是新版（本 zip）**：workflow 直接编译；
+- **源码是旧版补丁（底部还有“本地”Tab）**：只要把 `patches/0004-remove-local-repo.patch`
+  和本 workflow 传上去，CI 会自动应用 0004 升级；
+- **源码是原版上游**：CI 会按 0001→0004 全量打补丁。
 
 ## 以后更新上游
 
 1. 下载新版上游源码，覆盖本仓库里的上游文件（保留 `.github/workflows/build-patched.yml` 和 `patches/`）；
 2. 推送；
-3. CI 会先清掉上个版本遗留的 `app/.../feature/upload` 等新增文件，再用 `patches/` 重新打补丁并构建。
+3. CI 会先清掉上个版本遗留的 overlay 文件，再用 `patches/` 重新打补丁并构建。
 
 如果补丁阶段失败（上游改了锚点附近），CI 会变红并指出文件，不会产出坏包。

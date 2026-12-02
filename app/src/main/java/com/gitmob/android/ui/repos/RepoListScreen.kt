@@ -53,7 +53,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 fun RepoListScreen(
     onRepoClick: (String, String) -> Unit,
     onCreateRepo: () -> Unit,
-    onCloneRepo: (String) -> Unit = {},
     onBack: () -> Unit = {},
     vm: RepoListViewModel = viewModel(),
     starVm: StarListViewModel = viewModel(),
@@ -447,7 +446,6 @@ fun RepoListScreen(
                                         onDelete = { vm.deleteRepo(repo.owner.login, repo.name) },
                                         onRename = { newName -> vm.renameRepo(repo.owner.login, repo.name, newName) },
                                         onEdit = { desc, site, topics -> vm.editRepo(repo.owner.login, repo.name, desc, site, topics) },
-                                        onClone = { url -> onCloneRepo(url) },
                                         c = c,
                                         canManage = listPermission.canManageRepos,
                                         onForkedRepoClick = { owner, name -> onRepoClick(owner, name) },
@@ -784,7 +782,6 @@ fun SwipeableRepoCard(
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
     onEdit: (String, String, List<String>) -> Unit,
-    onClone: (String) -> Unit,
     c: GmColors,
     canManage: Boolean = true,
     onForkedRepoClick: ((String, String) -> Unit)? = null,
@@ -833,7 +830,6 @@ fun SwipeableRepoCard(
             onEdit   = if (canManage) { { showEditDialog = true } } else null,
             onArchive = if (canManage) onArchive else null,
             onUnarchive = if (canManage) onUnarchive else null,
-            onClone  = { onClone(repo.cloneUrl) },
             c = c,
             onForkedRepoClick = onForkedRepoClick,
         )
@@ -875,7 +871,6 @@ private fun RepoCardContent(
     onEdit: (() -> Unit)?,
     onArchive: (() -> Unit)?,
     onUnarchive: (() -> Unit)?,
-    onClone: () -> Unit,
     c: GmColors,
     extraActions: @Composable (() -> Unit)? = null,
     onForkedRepoClick: ((String, String) -> Unit)? = null,
@@ -983,11 +978,6 @@ private fun RepoCardContent(
                             onClick = { showMenu = false; showArchiveDialog = true },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("克隆到本地", fontSize = 14.sp, color = c.textPrimary) },
-                        leadingIcon = { Icon(Icons.Default.Download, null, tint = BlueColor, modifier = Modifier.size(16.dp)) },
-                        onClick = { onClone(); showMenu = false },
-                    )
                     DropdownMenuItem(
                         text = { Text("复制 SSH 地址", fontSize = 14.sp, color = c.textPrimary) },
                         leadingIcon = { Icon(Icons.Default.ContentCopy, null, tint = c.textSecondary, modifier = Modifier.size(16.dp)) },

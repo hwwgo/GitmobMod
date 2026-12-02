@@ -33,9 +33,6 @@ import kotlinx.coroutines.runBlocking
 import com.gitmob.android.ui.common.ErrorBox
 import com.gitmob.android.ui.common.LoadingBox
 import com.gitmob.android.ui.create.CreateRepoScreen
-import com.gitmob.android.ui.local.LocalRepoDetailScreen
-import com.gitmob.android.ui.local.LocalRepoListScreen
-import com.gitmob.android.ui.local.LocalRepoViewModel
 import com.gitmob.android.ui.filepicker.FilePickerScreen
 import com.gitmob.android.ui.filepicker.PickerMode
 import com.gitmob.android.ui.login.LoginScreen
@@ -91,9 +88,6 @@ sealed class Route(val path: String) {
     object RepoDetail : Route("repo/{owner}/{repo}") {
         fun go(owner: String, repo: String) = "repo/$owner/$repo"
     }
-    object LocalRepoDetail : Route("local_repo/{repoId}") {
-        fun go(repoId: String) = "local_repo/$repoId"
-    }
     object FileViewer : Route("file/{owner}/{repo}/{branch}?path={path}") {
         fun go(owner: String, repo: String, path: String, branch: String) =
             "file/$owner/$repo/$branch?path=${URLEncoder.encode(path, "UTF-8")}"
@@ -135,8 +129,7 @@ sealed class Route(val path: String) {
  
 sealed class BottomTab(val route: String, val label: String, val icon: ImageVector) {
     object Home     : BottomTab("tab_home",     "主页",   Icons.Default.Home)
-    object Remote   : BottomTab("tab_remote",   "远程",   Icons.Default.Cloud)
-    object Local    : BottomTab("tab_local",    "本地",   Icons.Default.Folder)
+    object Remote   : BottomTab("tab_remote",   "仓库",   Icons.Default.Cloud)
     object Settings : BottomTab("tab_settings", "设置",   Icons.Default.Settings)
 }
  
@@ -340,9 +333,6 @@ fun AppNavGraph(
         }
  
         composable(Route.Main.path) {
-            // ViewModel 在这里创建，作用域是 Route.Main 的 BackStackEntry
-            // 两个 Tab 都接收同一实例，克隆操作因此生效
-            val localVm: LocalRepoViewModel = viewModel()
             MainScreen(
                 tokenStorage         = tokenStorage,
                 currentTheme         = currentTheme,
@@ -352,11 +342,7 @@ fun AppNavGraph(
                 onRepoClick          = { owner, repo ->
                     navController.navigate(Route.RepoDetail.go(owner, repo))
                 },
-                onLocalRepoClick     = { repoId ->
-                    navController.navigate(Route.LocalRepoDetail.go(repoId))
-                },
                 onCreateRepo = { org -> navController.navigate(Route.CreateRepo.go(org)) },
-                localVm      = localVm,
                 repoListVm   = repoListVm,
                 starVm       = starVm,
                 onUserClick  = { login ->
@@ -758,19 +744,6 @@ fun AppNavGraph(
             }
         }
  
-        composable(
-            route = "local_repo/{repoId}",
-            arguments = listOf(
-                navArgument("repoId") { type = NavType.StringType },
-            ),
-        ) { back ->
-            val repoId = back.arguments?.getString("repoId") ?: ""
-            LocalRepoDetailScreen(
-                repoId = repoId,
-                onBack = { navController.popBackStack() },
-            )
-        }
- 
         composable(Route.Search.path) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
@@ -904,7 +877,6 @@ fun AppNavGraph(
         ) { backStackEntry ->
             val login = backStackEntry.arguments?.getString("login") ?: ""
             val context = androidx.compose.ui.platform.LocalContext.current
-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
             
             LogManager.d("NavGraph", "进入用户仓库列表页面，login=$login")
             
@@ -927,7 +899,6 @@ fun AppNavGraph(
                     navController.navigate(Route.RepoDetail.go(owner, repo))
                 },
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
-                onCloneRepo = { url -> localVm.startClone(url) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
                 starVm = starVm,
@@ -942,7 +913,6 @@ fun AppNavGraph(
         ) { backStackEntry ->
             val login = backStackEntry.arguments?.getString("login") ?: ""
             val context = androidx.compose.ui.platform.LocalContext.current
-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
             
             LogManager.d("NavGraph", "进入用户星标列表页面，login=$login")
             
@@ -965,7 +935,6 @@ fun AppNavGraph(
                     navController.navigate(Route.RepoDetail.go(owner, repo))
                 },
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
-                onCloneRepo = { url -> localVm.startClone(url) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
                 starVm = starVm,
@@ -980,7 +949,6 @@ fun AppNavGraph(
         ) { backStackEntry ->
             val login = backStackEntry.arguments?.getString("login") ?: ""
             val context = androidx.compose.ui.platform.LocalContext.current
-            val localVm: com.gitmob.android.ui.local.LocalRepoViewModel = viewModel()
             
             LogManager.d("NavGraph", "进入用户组织列表页面，login=$login")
             
@@ -1007,7 +975,6 @@ fun AppNavGraph(
                     navController.navigate(Route.RepoDetail.go(owner, repo))
                 },
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
-                onCloneRepo = { url -> localVm.startClone(url) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
                 starVm = starVm,
@@ -1027,9 +994,7 @@ private fun MainScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onNavigateToSettings: () -> Unit,
     onRepoClick: (String, String) -> Unit,
-    onLocalRepoClick: (String) -> Unit,
     onCreateRepo: (org: String?) -> Unit,
-    localVm: LocalRepoViewModel,
     onLogout: (forceReauth: Boolean) -> Unit,
     onUserClick: (String) -> Unit,
     repoListVm: com.gitmob.android.ui.repos.RepoListViewModel,
@@ -1040,19 +1005,17 @@ private fun MainScreen(
     onSettingsTabClick: () -> Unit = {},
 ) {
     val c = LocalGmColors.current
-    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Local, BottomTab.Settings)
+    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Settings)
     val tabNavController = rememberNavController()
     val navBackStack by tabNavController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
- 
+
     // 共享的 ViewModel 从外部传入
     val repoListState by repoListVm.state.collectAsState()
- 
-    // 当 targetUserLogin 不为 null 时自动切换到 Remote Tab（从 UserProfile 页面点击返回的情况）
-    // 但不应该在用户查看其他用户仓库列表时触发
+
+    // 当 targetUserLogin 不为 null 时自动切换到仓库 Tab（从 UserProfile 页面点击返回的情况）
     LaunchedEffect(repoListState.targetUserLogin) {
-        // 只有在当前路由是Home或其他非用户仓库页面时才切换到Remote Tab
-        if (repoListState.targetUserLogin != null && 
+        if (repoListState.targetUserLogin != null &&
             currentRoute != BottomTab.Remote.route &&
             currentRoute != Route.UserRepos.path &&
             currentRoute != Route.UserStarred.path &&
@@ -1063,8 +1026,8 @@ private fun MainScreen(
             }
         }
     }
- 
-    /** 切换到 Remote Tab 并可选地执行额外操作 */
+
+    /** 切换到仓库 Tab 并可选地执行额外操作 */
     fun navigateToRemote(extra: () -> Unit = {}) {
         extra()
         tabNavController.navigate(BottomTab.Remote.route) {
@@ -1072,29 +1035,10 @@ private fun MainScreen(
             launchSingleTop = true; restoreState = true
         }
     }
- 
+
     // 用 Column 替代 Scaffold：避免嵌套 Scaffold 造成 bottomBar insets 重复
     Column(modifier = Modifier.fillMaxSize()) {
- 
-        // 观察共享 VM 的克隆状态，在此层级弹出文件选择器
-        val vmState by localVm.state.collectAsState()
-        val vmBookmarks by localVm.customBookmarks.collectAsState()
-        
-        var showNewProjectPicker by remember { mutableStateOf(false) }
-        var newProjectPickerSession by remember { mutableIntStateOf(0) }
-        var newProjectParentDir by remember { mutableStateOf("") }
-        var newProjectDialog by remember { mutableStateOf(false) }
-        var newProjectName by remember { mutableStateOf("") }
- 
-        // 上部内容区域（Tab 页面各自有自己的 Scaffold + TopAppBar）
-        // picker 仅在其所属 tab 激活时渲染；切走时视觉消失但 rememberSaveable 保留路径状态；切回自动恢复
-        val isOnLocalTab  = currentRoute == BottomTab.Local.route
-        val isOnRemoteTab = currentRoute == BottomTab.Remote.route
- 
-        // SaveableStateHolder：Navigation Compose 内部保留各 Tab 状态所用的同一机制
-        // 让被条件移出 composition 的 FilePickerScreen 在重新进入时恢复所有 rememberSaveable 状态
-        val pickerStateHolder = rememberSaveableStateHolder()
- 
+
         Box(modifier = Modifier.weight(1f)) {
             NavHost(
                 navController = tabNavController,
@@ -1113,21 +1057,21 @@ private fun MainScreen(
                         },
                         onRepoClick     = onRepoClick,
                         onReposClick    = {
-                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到 Remote Tab
-                            navigateToRemote { 
+                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到仓库 Tab
+                            navigateToRemote {
                                 starVm.exitStarMode()
-                                repoListVm.resetToCurrentUser() 
+                                repoListVm.resetToCurrentUser()
                             }
                         },
                         onStarredClick  = {
-                            // 激活星标模式，再跳转到 Remote Tab
-                            navigateToRemote { 
+                            // 激活星标模式，再跳转到仓库 Tab
+                            navigateToRemote {
                                 repoListVm.resetToCurrentUser()
-                                starVm.toggleStarMode() 
+                                starVm.toggleStarMode()
                             }
                         },
                         onOrgClick      = { org, orgs ->
-                            // 切换到对应组织上下文，再跳转到 Remote Tab
+                            // 切换到对应组织上下文，再跳转到仓库 Tab
                             navigateToRemote {
                                 repoListVm.setUserOrgs(orgs)
                                 repoListVm.switchContext(
@@ -1148,18 +1092,9 @@ private fun MainScreen(
                             val org = repoListState.currentContext?.login
                             onCreateRepo(org)
                         },
-                        onCloneRepo    = { url -> localVm.startClone(url) },
                         vm             = repoListVm,
                         starVm         = starVm,
                         onSearchClick  = onSearchClick,
-                    )
-                }
-                composable(BottomTab.Local.route) {
-                    LocalRepoListScreen(
-                        rootEnabled = rootEnabled, 
-                        vm = localVm,
-                        onShowNewProjectPicker = { showNewProjectPicker = true },
-                        onRepoClick = { repoId -> onLocalRepoClick(repoId) }
                     )
                 }
                 composable(BottomTab.Settings.route) {
@@ -1192,117 +1127,8 @@ private fun MainScreen(
                     )
                 }
             }
- 
-            // ── 本地 tab 的 picker 覆盖层（仅本地 tab 激活时渲染）──────────────
-            if (isOnLocalTab) {
-                if (vmState.showFilePicker) {
-                    // SaveableStateProvider 为 FilePickerScreen 内部的 rememberSaveable 提供持久化 registry
-                    // 即使 Composable 从 composition 中移除，状态也被 holder 保留，重新进入时恢复
-                    pickerStateHolder.SaveableStateProvider("local_file_picker_${vmState.filePickerSessionId}") {
-                        FilePickerScreen(
-                            title = "导入本地目录",
-                            mode = PickerMode.DIRECTORY,
-                            detectGitRepos = true,
-                            rootEnabled = rootEnabled,
-                            customBookmarks = vmBookmarks,
-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
-                            onConfirm = { path, _ -> localVm.importDirectory(path) },
-                            onDismiss = localVm::hideFilePicker,
-                        )
-                    }
-                }
-                if (showNewProjectPicker) {
-                    pickerStateHolder.SaveableStateProvider("local_new_project_picker_$newProjectPickerSession") {
-                        FilePickerScreen(
-                            title = "选择项目父目录",
-                            mode = PickerMode.DIRECTORY,
-                            rootEnabled = rootEnabled,
-                            customBookmarks = vmBookmarks,
-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
-                            onConfirm = { path, _ ->
-                                newProjectParentDir = path
-                                showNewProjectPicker = false
-                                newProjectPickerSession++
-                                newProjectDialog = true
-                            },
-                            onDismiss = {
-                                showNewProjectPicker = false
-                                newProjectPickerSession++
-                            },
-                        )
-                    }
-                }
-            }
- 
-            // ── 远程 tab 的 clone picker（仅远程 tab 激活时渲染）──────────────
-            if (isOnRemoteTab) {
-                if (vmState.showClonePicker) {
-                    pickerStateHolder.SaveableStateProvider("remote_clone_picker_${vmState.clonePickerSessionId}") {
-                        FilePickerScreen(
-                            title = "选择克隆目标目录",
-                            mode = PickerMode.DIRECTORY,
-                            rootEnabled = rootEnabled,
-                            customBookmarks = vmBookmarks,
-                            onAddBookmark    = { bm -> localVm.addBookmark(bm) },
-                            onRemoveBookmark = { bm -> localVm.removeBookmark(bm) },
-                            onConfirm = { path, _ ->
-                                localVm.hideClonePicker()
-                                val targetPath = if (path.endsWith("/")) path else "$path"
-                                localVm.cloneRepo(vmState.pendingCloneUrl, targetPath)
-                            },
-                            onDismiss = localVm::hideClonePicker,
-                        )
-                    }
-                }
-            }
-            
-            // 新建项目对话框
-            val c = LocalGmColors.current
-            if (newProjectDialog) {
-                AlertDialog(
-                    onDismissRequest = { newProjectDialog = false },
-                    containerColor = c.bgCard,
-                    title = { Text("新建本地项目", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("父目录：$newProjectParentDir",
-                                fontSize = 11.sp, color = c.textTertiary, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                            OutlinedTextField(
-                                value = newProjectName, onValueChange = { newProjectName = it },
-                                singleLine = true, modifier = Modifier.fillMaxWidth(),
-                                label = { Text("项目名称") },
-                                placeholder = { Text("my-project", color = c.textTertiary) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                                    focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                                    focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                                    focusedLabelColor = Coral, unfocusedLabelColor = c.textTertiary,
-                                ),
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                if (newProjectName.isNotBlank()) {
-                                    localVm.createLocalProject(newProjectParentDir, newProjectName)
-                                    newProjectDialog = false
-                                    newProjectName = ""
-                                }
-                            },
-                            enabled = newProjectName.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Coral),
-                        ) { Text("创建 & Init") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { newProjectDialog = false }) { Text("取消", color = c.textSecondary) }
-                    },
-                )
-            }
         }
- 
+
         // 底部导航栏（固定在 Column 底部，不参与 Scaffold inset 计算）
         NavigationBar(
             containerColor = c.bgCard,
@@ -1313,33 +1139,12 @@ private fun MainScreen(
                 NavigationBarItem(
                     selected = currentRoute == tab.route,
                     onClick = {
-                        val localPickerOpen  = vmState.showFilePicker || showNewProjectPicker
-                        val remotePickerOpen = vmState.showClonePicker
- 
-                        when {
-                            // 点的是当前本地 tab 且本地 picker 开着 → 关闭 picker，不导航
-                            tab.route == BottomTab.Local.route
-                                && currentRoute == BottomTab.Local.route
-                                && localPickerOpen -> {
-                                localVm.hideFilePicker()
-                                showNewProjectPicker = false
+                        tabNavController.navigate(tab.route) {
+                            popUpTo(tabNavController.graph.startDestinationId) {
+                                saveState = true
                             }
-                            // 点的是当前远程 tab 且远程 clone picker 开着 → 关闭 picker，不导航
-                            tab.route == BottomTab.Remote.route
-                                && currentRoute == BottomTab.Remote.route
-                                && remotePickerOpen -> {
-                                localVm.hideClonePicker()
-                            }
-                            // 其余（点其他 tab、无 picker）→ 正常导航，picker 状态由 rememberSaveable 保留
-                            else -> {
-                                tabNavController.navigate(tab.route) {
-                                    popUpTo(tabNavController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     },
                     icon = { Icon(tab.icon, null) },
@@ -1356,7 +1161,7 @@ private fun MainScreen(
         }
     }
 }
- 
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileViewerScreen(

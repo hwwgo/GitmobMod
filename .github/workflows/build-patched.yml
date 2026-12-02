@@ -34,23 +34,45 @@ jobs:
           set -e
           echo "HEAD: $(git log -1 --oneline)"
           VM=app/src/main/java/com/gitmob/android/ui/repo/RepoDetailViewModel.kt
-          SCREEN=app/src/main/java/com/gitmob/android/ui/repo/RepoDetailScreen.kt
+          NAV=app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+          LOCAL_UI=app/src/main/java/com/gitmob/android/ui/local
+          LOCAL_PKG=app/src/main/java/com/gitmob/android/local
 
-          # 已经打过补丁（源码里已有锚点）→ 直接编译
-          if grep -q "fun uploadSelection" "$VM" && grep -q "UploadReviewSheetV2" "$SCREEN"; then
-            echo "检测到源码已包含补丁，跳过打补丁，直接编译"
+          # 情况 1：源码已经打过补丁
+          if grep -q "fun uploadSelection" "$VM"; then
+            if grep -q "BottomTab.Local" "$NAV"; then
+              # 旧版补丁（底部还有“本地”tab）→ 只应用 0004 升级
+              echo "检测到旧版补丁源码，应用 0004 升级（移除本地仓库、远程改名仓库）"
+              shopt -s nullglob
+              inc=(patches/0004-*.patch)
+              if [ ${#inc[@]} -eq 0 ]; then
+                echo "::error::仓库里缺少 patches/0004-*.patch，无法升级；请把新补丁一并上传"
+                exit 1
+              fi
+              for p in "${inc[@]}"; do
+                echo "==> applying $p"
+                if ! git apply --3way --whitespace=nowarn "$p"; then
+                  echo "::error file=$p::0004 应用失败，请把日志发给维护者"
+                  exit 1
+                fi
+              done
+            else
+              echo "源码已是最新状态（已移除本地仓库），跳过打补丁"
+            fi
+            # 清掉上传残留的本地仓库源码，避免参与编译
+            rm -rf "$LOCAL_UI" "$LOCAL_PKG"
+            git reset
             exit 0
           fi
 
+          # 情况 2：原版上游源码 → 全量打补丁
           shopt -s nullglob
           files=(patches/*.patch)
           if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::源码未打补丁，且 patches/ 目录不存在或为空。请把 patches/*.patch 上传到仓库根目录的 patches/ 下，或直接上传已改好的完整源码"
+            echo "::error::源码未打补丁，且 patches/ 为空。请上传 patches/*.patch 或改好的完整源码"
             exit 1
           fi
-
-          # 兼容“先上传过改好源码、后来用新版上游覆盖”的仓库：
-          # 先清掉上个版本遗留的新增文件，否则补丁里的 “new file” 会冲突
+          # 兼容“先上传过改好源码、后来用新版上游覆盖”的仓库：清掉旧 overlay 文件
           rm -rf app/src/main/java/com/gitmob/android/feature/upload
           rm -f app/src/main/java/com/gitmob/android/ui/settings/UploadSettingsSection.kt
 

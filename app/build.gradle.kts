@@ -177,9 +177,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.svg)
     implementation(libs.kotlinx.coroutines.android)
-    // JGit：纯 Java Git 实现，无需外部 git 可执行文件
-    implementation(libs.jgit)
-    implementation(libs.jgit.apache.http)
+    // 自定义构建：已移除“本地仓库”功能，不再依赖 JGit（体积更小）
     // Jackson YAML：用于解析 GitHub Actions workflow YAML 文件
     implementation(libs.jackson.dataformat.yaml)
     implementation(libs.jackson.module.kotlin)
