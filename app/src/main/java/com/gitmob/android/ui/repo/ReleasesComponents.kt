@@ -628,12 +628,19 @@ fun ReleaseCard(
                         .padding(vertical = 3.dp)
                         .background(c.bgItem, RoundedCornerShape(8.dp))
                 ) {
-                    // 进度背景层
-                    if (isDownload && dlPct > 0)
-                        Box(modifier = Modifier
-                            .fillMaxWidth(dlPct / 100f)
-                            .matchParentSize()
-                            .background(Coral.copy(alpha = 0.18f), RoundedCornerShape(8.dp)))
+                    // 进度背景层：按真实百分比填充（旧实现用 matchParentSize 会铺满整行）
+                    if (isDownload && dlPct > 0) {
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            drawRoundRect(
+                                color = Coral.copy(alpha = 0.18f),
+                                size = androidx.compose.ui.geometry.Size(
+                                    width = size.width * (dlPct / 100f).coerceIn(0f, 1f),
+                                    height = size.height,
+                                ),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                            )
+                        }
+                    }
                     
                     Row(
                         modifier = Modifier

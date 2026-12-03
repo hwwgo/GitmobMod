@@ -959,6 +959,59 @@ fun JobCard(job: GHWorkflowJob, c: GmColors) {
     }
 }
 
+/** 产物操作按钮：固定高度，进度条绘制在按钮内部（不再有浅色底晕），三个按钮始终等大 */
+@Composable
+private fun ArtifactActionButton(
+    label: String,
+    icon: ImageVector,
+    container: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .clip(shape)
+            .background(container)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .background(Color.Black.copy(alpha = 0.14f))
+            )
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+            )
+        }
+    }
+}
+
 @Composable
 fun ArtifactCard(
     artifact: GHWorkflowArtifact,
@@ -1033,11 +1086,12 @@ fun ArtifactCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // ── 下载按钮（带进度背景）──
+                        // ── 下载按钮（进度绘制在按钮内部，三个按钮尺寸完全一致）──
                         val taskKey    = "artifact_${artifact.id}"
-                        val taskId     = vm.state.collectAsState().value.downloadTaskIds[taskKey]
+                        val taskId     = vmState.downloadTaskIds[taskKey]
                         val dlStatus   = taskId?.let {
                             com.gitmob.android.util.GmDownloadManager.statusOf(it)
                         }?.collectAsState()?.value
@@ -1046,77 +1100,52 @@ fun ArtifactCard(
                         val isDone     = dlStatus is com.gitmob.android.util.DownloadStatus.Success
                         val downloadedFile = (dlStatus as? com.gitmob.android.util.DownloadStatus.Success)?.file
 
-                        Box(modifier = Modifier.weight(1f)) {
-                            // 进度背景层
-                            if (isDownload && dlPct > 0)
-                                Box(modifier = Modifier
-                                    .fillMaxWidth(dlPct / 100f)
-                                    .matchParentSize()
-                                    .background(BlueColor.copy(alpha = 0.3f), RoundedCornerShape(8.dp)))
-                            Button(
-                                onClick = {
-                                    if (isDone && downloadedFile != null) {
-                                        val openIntent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(
-                                                androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", downloadedFile),
-                                                "*/*"
-                                            )
-                                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        context.startActivity(openIntent)
-                                    } else {
-                                        vm.downloadArtifact(artifact)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = when {
-                                        isDone     -> Green
-                                        isDownload -> BlueColor.copy(alpha = 0.7f)
-                                        else       -> BlueColor
-                                    }
-                                ),
-                            ) {
-                                Icon(
-                                    when {
-                                        isDone     -> Icons.Default.CheckCircle
-                                        isDownload -> Icons.Default.Close
-                                        else       -> Icons.Default.Download
-                                    },
-                                    null, modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    when {
-                                        isDone     -> "点击打开"
-                                        isDownload -> "$dlPct%"
-                                        else       -> "下载"
-                                    },
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = { showDeleteConfirm = true },
+                        ArtifactActionButton(
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = RedColor)
-                        ) {
-                            Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("删除", fontSize = 12.sp)
-                        }
-                        Button(
+                            label = when {
+                                isDone     -> "点击打开"
+                                isDownload -> "$dlPct%"
+                                else       -> "下载"
+                            },
+                            icon = when {
+                                isDone     -> Icons.Default.CheckCircle
+                                isDownload -> Icons.Default.Close
+                                else       -> Icons.Default.Download
+                            },
+                            container = if (isDone) Green else BlueColor,
+                            progress = if (isDownload) dlPct / 100f else null,
+                            onClick = {
+                                if (isDone && downloadedFile != null) {
+                                    val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(
+                                            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", downloadedFile),
+                                            "*/*"
+                                        )
+                                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    context.startActivity(openIntent)
+                                } else {
+                                    vm.downloadArtifact(artifact)
+                                }
+                            },
+                        )
+                        ArtifactActionButton(
+                            modifier = Modifier.weight(1f),
+                            label = "删除",
+                            icon = Icons.Default.Delete,
+                            container = RedColor,
+                            onClick = { showDeleteConfirm = true },
+                        )
+                        ArtifactActionButton(
+                            modifier = Modifier.weight(1f),
+                            label = "分享",
+                            icon = Icons.Default.Share,
+                            container = Green,
                             onClick = {
                                 // GitHub 产物页面链接：下载器/浏览器可直接使用（无需 Token）
                                 shareLink = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
                             },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Green.copy(alpha = 0.75f))
-                        ) {
-                            Icon(Icons.Default.Share, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("分享", fontSize = 12.sp)
-                        }
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))

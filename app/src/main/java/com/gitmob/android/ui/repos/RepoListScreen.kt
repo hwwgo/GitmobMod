@@ -566,7 +566,10 @@ private fun SwipeableStarredRepoCard(
                 label = "swipe_star",
             )
             Box(
-                Modifier.fillMaxSize().background(color, RoundedCornerShape(14.dp)),
+                Modifier
+                    .fillMaxSize()
+                    .padding(1.dp)
+                    .background(color, RoundedCornerShape(18.dp)),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 if (onRemoveStar != null && dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
@@ -821,8 +824,13 @@ fun SwipeableRepoCard(
                 if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) RedColor else c.border,
                 label = "swipe_bg",
             )
+            // 注释：背景层必须比卡片更“内收”（padding + 更大的圆角半径），
+            // 否则卡片 18dp 圆角与背景 14dp 圆角的差集会在四个角露出浅色月牙边
             Box(
-                modifier = Modifier.fillMaxSize().background(color, RoundedCornerShape(14.dp)),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(1.dp)
+                    .background(color, RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Column(

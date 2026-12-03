@@ -6,6 +6,7 @@
     android:viewportWidth="1024"
     android:viewportHeight="1024">
 
+    <!-- 柔和蓝紫渐变底：比旧版更浅、更轻 -->
     <path android:pathData="M0,0h1024v1024h-1024z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -14,8 +15,21 @@
                 android:startY="0"
                 android:endX="1024"
                 android:endY="1024">
-                <item android:offset="0" android:color="#FF7C6BFF" />
-                <item android:offset="1" android:color="#FF3F2FA8" />
+                <item android:offset="0" android:color="#FFB3A6FF" />
+                <item android:offset="0.55" android:color="#FF8B7CF6" />
+                <item android:offset="1" android:color="#FF6C59E8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h1024v1024h-1024z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="512"
+                android:centerY="307"
+                android:gradientRadius="768">
+                <item android:offset="0" android:color="#4DFFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
             </gradient>
         </aapt:attr>
     </path>
