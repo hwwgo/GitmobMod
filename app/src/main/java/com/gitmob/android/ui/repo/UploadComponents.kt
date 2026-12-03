@@ -114,7 +114,7 @@ fun UploadSourceSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(top = 20.dp, bottom = 28.dp)
                 .nestedScroll(consumeAllVerticalScroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

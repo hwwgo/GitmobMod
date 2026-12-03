@@ -216,7 +216,7 @@ private fun AccountPickerContent(
             modifier = Modifier.padding(bottom = 4.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_app_logo),
+                painter = painterResource(R.drawable.ic_brand_logo),
                 contentDescription = null,
                 tint = Color.Unspecified,
                 modifier = Modifier.size(40.dp),
@@ -423,7 +423,7 @@ private fun FreshLoginContent(
         modifier = Modifier.padding(horizontal = 32.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_app_logo),
+            painter = painterResource(R.drawable.ic_brand_logo),
             contentDescription = null,
             tint = Color.Unspecified,
             modifier = Modifier.size(88.dp),

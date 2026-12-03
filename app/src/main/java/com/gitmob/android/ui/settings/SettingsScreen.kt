@@ -685,7 +685,7 @@ fun SettingsScreen(
                     SIconBox(
                         color = if (rootEnabled) Color(0x25FF6B00) else c.bgItem,
                         icon = Icons.Default.Security,
-                        tint = if (rootEnabled) Color(0xFFFF6B00) else c.textTertiary,
+                        tint = if (rootEnabled) Color(0xFF8B7CF6) else c.textTertiary,
                     )
                     Column(Modifier.weight(1f)) {
                         Text("Root 模式", fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
@@ -696,14 +696,14 @@ fun SettingsScreen(
                         )
                     }
                     if (rootChecking) {
-                        CircularProgressIndicator(color = Color(0xFFFF6B00),
+                        CircularProgressIndicator(color = Color(0xFF8B7CF6),
                             modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         Switch(
                             checked = rootEnabled, onCheckedChange = ::handleRootToggle,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFFFF6B00),
+                                checkedTrackColor = Color(0xFF8B7CF6),
                                 uncheckedThumbColor = c.textTertiary,
                                 uncheckedTrackColor = c.bgItem,
                             ),
@@ -1473,7 +1473,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
         ) {
             // App 图标（使用项目真实 PNG logo）
             Image(
-                painter = painterResource(id = R.drawable.ic_app_logo),
+                painter = painterResource(id = R.drawable.ic_brand_logo),
                 contentDescription = "GitMob Logo",
                 modifier = Modifier
                     .size(80.dp)

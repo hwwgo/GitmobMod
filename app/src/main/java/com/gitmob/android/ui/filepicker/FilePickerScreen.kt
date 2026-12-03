@@ -219,7 +219,7 @@ fun FilePickerScreen(
     var showHidden by rememberSaveable { mutableStateOf(false) }
 
     val isPrivileged = remember(currentPath) { isPrivilegedPath(currentPath) }
-    val accentColor  = if (isPrivileged && rootEnabled) Color(0xFFFF6B00) else Coral
+    val accentColor  = if (isPrivileged && rootEnabled) Color(0xFF8B7CF6) else Coral
 
     // 高对比文字颜色：Root 深棕背景→亮色；普通→主题色
     val onBg          : Color = if (isPrivileged && rootEnabled) Color(0xFFFFE0B0) else c.textPrimary
@@ -981,7 +981,7 @@ fun FilePickerScreen(
                 },
                 actions = {
                     if (isPrivileged && rootEnabled) {
-                        Box(Modifier.size(8.dp).background(Color(0xFFFF6B00), RoundedCornerShape(50)))
+                        Box(Modifier.size(8.dp).background(Color(0xFF8B7CF6), RoundedCornerShape(50)))
                         Spacer(Modifier.width(6.dp))
                     }
                     IconButton(onClick = { showMoreMenu = true }) {
@@ -1204,7 +1204,7 @@ private fun BookmarkItem(
     val bg   = if (selected) CoralDim else Color.Transparent
     val tint = when {
         selected          -> Coral
-        bm.requiresRoot   -> Color(0xFFFF6B00)
+        bm.requiresRoot   -> Color(0xFF8B7CF6)
         else              -> c.textTertiary
     }
     Box(
@@ -1231,7 +1231,7 @@ private fun BookmarkItemHorizontal(
     val bg   = if (selected) CoralDim else Color.Transparent
     val tint = when {
         selected          -> Coral
-        bm.requiresRoot   -> Color(0xFFFF6B00)
+        bm.requiresRoot   -> Color(0xFF8B7CF6)
         else              -> c.textTertiary
     }
     Row(
