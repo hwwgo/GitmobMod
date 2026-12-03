@@ -48,21 +48,28 @@ fun GmTopBar(
             }
         },
         actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = c.bgDeep),
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
     )
 }
 
 @Composable
 fun GmCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 14.dp,
+    radius: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = LocalGmColors.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(c.bgCard, RoundedCornerShape(radius)),
+    ElevatedCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(radius),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
         content = content,
     )
 }
@@ -128,8 +135,7 @@ fun EmptyBox(msg: String) {
 
 @Composable
 fun GmDivider() {
-    val c = LocalGmColors.current
-    HorizontalDivider(color = c.border, thickness = 0.5.dp)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
 }
 
 /**

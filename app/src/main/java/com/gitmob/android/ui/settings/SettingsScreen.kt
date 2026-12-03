@@ -1668,16 +1668,23 @@ private suspend fun exportLogs(destDir: String) = kotlinx.coroutines.withContext
 fun SLabel(text: String, c: GmColors) {
     Text(
         text = text.uppercase(),
-        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-        color = c.textTertiary, letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
     )
 }
 
 @Composable
 fun SCard(c: GmColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().background(c.bgCard, RoundedCornerShape(14.dp)),
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
         content = content,
     )
 }
@@ -1703,15 +1710,23 @@ fun SRow(
     Row(
         modifier = Modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         leadingIcon?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = titleColor ?: localC.textPrimary)
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp,
-                color = subtitleColor ?: localC.textSecondary)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = titleColor ?: localC.textPrimary,
+            )
+            if (subtitle != null) Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor ?: localC.textSecondary,
+            )
         }
         trailing?.invoke()
     }

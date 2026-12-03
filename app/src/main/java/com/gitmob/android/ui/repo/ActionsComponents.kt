@@ -970,7 +970,7 @@ fun ArtifactCard(
     val repoName = vmState.currentRepoName
     var expanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var shareData by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var shareLink by remember { mutableStateOf<String?>(null) }
     val sizeText = formatFileSize(artifact.sizeInBytes)
 
     Column(
@@ -1107,13 +1107,8 @@ fun ArtifactCard(
                         }
                         Button(
                             onClick = {
-                                val token = com.gitmob.android.api.ApiClient.currentToken()
-                                val api = artifact.archiveDownloadUrl
-                                val sep = if (api.contains("?")) "&" else "?"
-                                val direct = if (token.isNullOrBlank()) api
-                                             else "$api${sep}access_token=$token"
-                                val web = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
-                                shareData = direct to web
+                                // GitHub 产物页面链接：下载器/浏览器可直接使用（无需 Token）
+                                shareLink = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
                             },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = Green.copy(alpha = 0.75f))
@@ -1129,9 +1124,9 @@ fun ArtifactCard(
         }
     }
 
-    shareData?.let { (direct, web) ->
+    shareLink?.let { link ->
         AlertDialog(
-            onDismissRequest = { shareData = null },
+            onDismissRequest = { shareLink = null },
             containerColor = c.bgCard,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1145,36 +1140,30 @@ fun ArtifactCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Yellow.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
                             .padding(8.dp),
                     ) {
                         Text(
-                            "直链中会带上你的 GitHub Token，下载器才能直接下载。请只分享到你自己的下载器，不要发给别人。",
-                            fontSize = 11.sp, color = Yellow,
+                            link,
+                            fontSize = 10.sp, color = c.textSecondary,
+                            fontFamily = FontFamily.Monospace, maxLines = 4,
                         )
                     }
                     Text(
-                        direct,
-                        fontSize = 10.sp, color = c.textTertiary,
-                        fontFamily = FontFamily.Monospace, maxLines = 4,
+                        "这是 GitHub 产物页面链接，可直接粘贴到下载器或浏览器（登录 GitHub 后可下载）。",
+                        fontSize = 11.sp, color = c.textTertiary,
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    shareArtifactLink(context, artifact.name, direct)
-                    shareData = null
-                }) { Text("分享直链", color = Green) }
+                    shareArtifactLink(context, artifact.name, link)
+                    shareLink = null
+                }) { Text("分享链接", color = Green) }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        shareArtifactLink(context, artifact.name, web)
-                        shareData = null
-                    }) { Text("网页链接", color = c.textSecondary) }
-                    TextButton(onClick = { shareData = null }) {
-                        Text("取消", color = c.textSecondary)
-                    }
+                TextButton(onClick = { shareLink = null }) {
+                    Text("取消", color = c.textSecondary)
                 }
             },
         )

@@ -38,6 +38,7 @@ jobs:
           PICKER=app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt
           UPLOAD=app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
           THEME=app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+          ACTIONS=app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
           LOCAL_UI=app/src/main/java/com/gitmob/android/ui/local
           LOCAL_PKG=app/src/main/java/com/gitmob/android/local
 
@@ -49,8 +50,8 @@ jobs:
             fi
           }
 
-          # 已经是最新版本（Material 3 配色 + 打开即仓库）→ 直接编译
-          if grep -q "surfaceContainerHighest" "$THEME"; then
+          # 已经是最新版本（Material 组件 + 网页链接分享）→ 直接编译
+          if grep -q "这是 GitHub 产物页面链接" "$ACTIONS"; then
             echo "源码已是最新版本，跳过打补丁"
             rm -rf "$LOCAL_UI" "$LOCAL_PKG"
             git reset
@@ -61,21 +62,24 @@ jobs:
 
           # 已经打过一轮补丁：按当前状态应用增量补丁
           if grep -q "fun uploadSelection" "$VM"; then
-            if grep -q "UploadOptionRow" "$UPLOAD"; then
-              echo "检测到上一版补丁源码 → 应用 0007（Material 3 + 打开即仓库）"
-              inc=(patches/0007-*.patch)
+            if grep -q "surfaceContainerHighest" "$THEME"; then
+              echo "检测到 0007 版本 → 应用 0008（Material 组件）"
+              inc=(patches/0008-*.patch)
+            elif grep -q "UploadOptionRow" "$UPLOAD"; then
+              echo "检测到 0006 版本 → 应用 0007 + 0008"
+              inc=(patches/0007-*.patch patches/0008-*.patch)
             elif [ -f "$PICKER" ]; then
-              echo "检测到 0005 版本 → 应用 0006 + 0007"
-              inc=(patches/0006-*.patch patches/0007-*.patch)
+              echo "检测到 0005 版本 → 应用 0006 + 0007 + 0008"
+              inc=(patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch)
             elif grep -q "BottomTab.Local" "$NAV"; then
-              echo "检测到旧版补丁源码 → 应用 0004 + 0005 + 0006 + 0007"
-              inc=(patches/0004-*.patch patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch)
+              echo "检测到旧版补丁源码 → 应用 0004 ~ 0008"
+              inc=(patches/0004-*.patch patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch)
             else
-              echo "检测到中间版补丁源码 → 应用 0005 + 0006 + 0007"
-              inc=(patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch)
+              echo "检测到中间版补丁源码 → 应用 0005 ~ 0008"
+              inc=(patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch)
             fi
             if [ ${#inc[@]} -eq 0 ]; then
-              echo "::error::仓库缺少对应的增量补丁，请把 patches/ 下的 0004~0007 一并上传"
+              echo "::error::仓库缺少对应的增量补丁，请把 patches/ 下的 0004~0008 一并上传"
               exit 1
             fi
             for p in "${inc[@]}"; do apply_one "$p"; done
@@ -84,7 +88,7 @@ jobs:
             exit 0
           fi
 
-          # 原版上游源码 → 全量应用 0001..0007
+          # 原版上游源码 → 全量应用 0001..0008
           files=(patches/*.patch)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::源码未打补丁，且 patches/ 为空。请上传 patches/*.patch 或改好的完整源码"

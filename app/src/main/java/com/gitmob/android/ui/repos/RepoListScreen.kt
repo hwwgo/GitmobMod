@@ -25,6 +25,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -289,17 +290,27 @@ fun RepoListScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.bgDeep),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         snackbarHost = {
             state.toast?.let {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Snackbar(modifier = Modifier.padding(top = 80.dp, start = 16.dp, end = 16.dp),
-                        containerColor = c.bgCard, contentColor = c.textPrimary) {
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface) {
                         Text(it)
                     }
                 }
+            }
+        },
+        floatingActionButton = {
+            if (listPermission.canManageRepos) {
+                FloatingActionButton(
+                    onClick = onCreateRepo,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) { Icon(Icons.Default.Add, "创建仓库") }
             }
         },
     ) { padding ->
@@ -880,8 +891,12 @@ private fun RepoCardContent(
     val context = androidx.compose.ui.platform.LocalContext.current
 
     Column(
-        modifier = Modifier.fillMaxWidth().background(c.bgCard, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(1.5.dp, RoundedCornerShape(18.dp), clip = false)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
