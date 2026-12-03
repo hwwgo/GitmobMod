@@ -1,0 +1,140 @@
+name: Build Patched APK
+
+# 手动触发：Actions 左侧选择 “Build Patched APK” → Run workflow
+# 推送 main 分支也会自动构建；签名证书那一次提交带 [skip ci]，不会循环触发
+# 注意：不要用仓库自带的 “Build Debug”（它不会打补丁，也没有固定签名）
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 首次构建需要把生成的签名证书提交回仓库
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # --3way 需要补丁引用的旧 blob，浅克隆可能缺失
+          fetch-depth: 0
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Apply patches (auto-detect)
+        run: |
+          set -e
+          echo "HEAD: $(git log -1 --oneline)"
+          VM=app/src/main/java/com/gitmob/android/ui/repo/RepoDetailViewModel.kt
+          NAV=app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+          PICKER=app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt
+          UPLOAD=app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
+          THEME=app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+          LOCAL_UI=app/src/main/java/com/gitmob/android/ui/local
+          LOCAL_PKG=app/src/main/java/com/gitmob/android/local
+
+          apply_one() {
+            echo "==> applying $1"
+            if ! git apply --3way --whitespace=nowarn "$1"; then
+              echo "::error file=$1::补丁应用失败：上游代码可能已更新。请把本次日志发给维护者（不会产出坏包）"
+              exit 1
+            fi
+          }
+
+          # 已经是最新版本（Material 3 配色 + 打开即仓库）→ 直接编译
+          if grep -q "surfaceContainerHighest" "$THEME"; then
+            echo "源码已是最新版本，跳过打补丁"
+            rm -rf "$LOCAL_UI" "$LOCAL_PKG"
+            git reset
+            exit 0
+          fi
+
+          shopt -s nullglob
+
+          # 已经打过一轮补丁：按当前状态应用增量补丁
+          if grep -q "fun uploadSelection" "$VM"; then
+            if grep -q "UploadOptionRow" "$UPLOAD"; then
+              echo "检测到上一版补丁源码 → 应用 0007（Material 3 + 打开即仓库）"
+              inc=(patches/0007-*.patch)
+            elif [ -f "$PICKER" ]; then
+              echo "检测到 0005 版本 → 应用 0006 + 0007"
+              inc=(patches/0006-*.patch patches/0007-*.patch)
+            elif grep -q "BottomTab.Local" "$NAV"; then
+              echo "检测到旧版补丁源码 → 应用 0004 + 0005 + 0006 + 0007"
+              inc=(patches/0004-*.patch patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch)
+            else
+              echo "检测到中间版补丁源码 → 应用 0005 + 0006 + 0007"
+              inc=(patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch)
+            fi
+            if [ ${#inc[@]} -eq 0 ]; then
+              echo "::error::仓库缺少对应的增量补丁，请把 patches/ 下的 0004~0007 一并上传"
+              exit 1
+            fi
+            for p in "${inc[@]}"; do apply_one "$p"; done
+            rm -rf "$LOCAL_UI" "$LOCAL_PKG"
+            git reset
+            exit 0
+          fi
+
+          # 原版上游源码 → 全量应用 0001..0007
+          files=(patches/*.patch)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::源码未打补丁，且 patches/ 为空。请上传 patches/*.patch 或改好的完整源码"
+            exit 1
+          fi
+          rm -rf app/src/main/java/com/gitmob/android/feature/upload
+          rm -f app/src/main/java/com/gitmob/android/ui/settings/UploadSettingsSection.kt
+
+          for p in "${files[@]}"; do apply_one "$p"; done
+          # --3way 会把补丁改动放进 index；这里只保留工作区改动，避免把补丁内容提交回仓库
+          git reset
+
+      - name: Ensure signing keystore
+        id: keystore
+        run: |
+          set -e
+          mkdir -p signing
+          if [ ! -f signing/personal.jks ]; then
+            keytool -genkeypair -v \
+              -storetype JKS \
+              -keystore signing/personal.jks \
+              -storepass gitmobmod -keypass gitmobmod \
+              -alias gitmobmod -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=GitMobMod, OU=Personal, O=Personal, L=CN, ST=CN, C=CN" > /dev/null
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Persist keystore (first run only)
+        if: steps.keystore.outputs.created == 'true'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f signing/personal.jks
+          git commit -m "chore: add fixed signing keystore [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
+      - name: Build debug APK
+        run: |
+          # 网页上传/解压会丢失 gradlew 的可执行位，这里补上
+          chmod +x gradlew
+          ./gradlew assembleDebug
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.7.11-mod.${{ github.run_number }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitmobmod-apk
+          path: app/build/outputs/apk/debug/*.apk

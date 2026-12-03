@@ -45,7 +45,6 @@ import com.gitmob.android.ui.repo.DiscussionDetailViewModel
 import com.gitmob.android.ui.repo.RepoDetailScreen
 import com.gitmob.android.ui.repo.RepoDetailViewModel
 import com.gitmob.android.ui.home.HomeScreen
-import com.gitmob.android.ui.home.HomeViewModel
 import com.gitmob.android.ui.repos.RepoListScreen
 import com.gitmob.android.ui.search.SearchCategory
 import com.gitmob.android.ui.search.SearchScreen
@@ -128,7 +127,6 @@ sealed class Route(val path: String) {
 }
  
 sealed class BottomTab(val route: String, val label: String, val icon: ImageVector) {
-    object Home     : BottomTab("tab_home",     "主页",   Icons.Default.Home)
     object Remote   : BottomTab("tab_remote",   "仓库",   Icons.Default.Cloud)
     object Settings : BottomTab("tab_settings", "设置",   Icons.Default.Settings)
 }
@@ -1005,7 +1003,7 @@ private fun MainScreen(
     onSettingsTabClick: () -> Unit = {},
 ) {
     val c = LocalGmColors.current
-    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Settings)
+    val tabs = listOf(BottomTab.Remote, BottomTab.Settings)
     val tabNavController = rememberNavController()
     val navBackStack by tabNavController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
@@ -1027,64 +1025,14 @@ private fun MainScreen(
         }
     }
 
-    /** 切换到仓库 Tab 并可选地执行额外操作 */
-    fun navigateToRemote(extra: () -> Unit = {}) {
-        extra()
-        tabNavController.navigate(BottomTab.Remote.route) {
-            popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
-            launchSingleTop = true; restoreState = true
-        }
-    }
-
     // 用 Column 替代 Scaffold：避免嵌套 Scaffold 造成 bottomBar insets 重复
     Column(modifier = Modifier.fillMaxSize()) {
 
         Box(modifier = Modifier.weight(1f)) {
             NavHost(
                 navController = tabNavController,
-                startDestination = BottomTab.Home.route,
+                startDestination = BottomTab.Remote.route,
             ) {
-                composable(BottomTab.Home.route) {
-                    val homeVm: HomeViewModel = viewModel()
-                    LogManager.i("NavGraph", "🎯 BottomTab.Home.route 重建，HomeViewModel 已获取")
-                    HomeScreen(
-                        onSearchClick   = onSearchClick,
-                        onSettingsClick = {
-                            tabNavController.navigate(BottomTab.Settings.route) {
-                                popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true; restoreState = true
-                            }
-                        },
-                        onRepoClick     = onRepoClick,
-                        onReposClick    = {
-                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到仓库 Tab
-                            navigateToRemote {
-                                starVm.exitStarMode()
-                                repoListVm.resetToCurrentUser()
-                            }
-                        },
-                        onStarredClick  = {
-                            // 激活星标模式，再跳转到仓库 Tab
-                            navigateToRemote {
-                                repoListVm.resetToCurrentUser()
-                                starVm.toggleStarMode()
-                            }
-                        },
-                        onOrgClick      = { org, orgs ->
-                            // 切换到对应组织上下文，再跳转到仓库 Tab
-                            navigateToRemote {
-                                repoListVm.setUserOrgs(orgs)
-                                repoListVm.switchContext(
-                                    com.gitmob.android.ui.repos.OrgContext(
-                                        login = org.login, avatarUrl = org.avatarUrl, isUser = false
-                                    )
-                                )
-                            }
-                        },
-                        onUserClick     = onUserClick,
-                        vm = homeVm,
-                    )
-                }
                 composable(BottomTab.Remote.route) {
                     RepoListScreen(
                         onRepoClick    = onRepoClick,

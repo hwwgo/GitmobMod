@@ -1,0 +1,305 @@
+diff --git a/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt b/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+index 733eacac0ac8ed1947caddf34d6bf0c214ab828f..63ad23412391c1a65090346111621478b6eea1fa 100644
+--- a/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
++++ b/app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
+@@ -12,33 +12,79 @@
+ private val DarkColorScheme = darkColorScheme(
+     primary          = Coral,
+     onPrimary        = Color.White,
+-    primaryContainer = CoralDim,
++    primaryContainer = Color(0xFF4A2A22),
++    onPrimaryContainer = Color(0xFFFFDAD2),
+     secondary        = BlueColor,
++    onSecondary      = Color(0xFF002B4D),
++    secondaryContainer = Color(0xFF25344A),
++    onSecondaryContainer = Color(0xFFD6E4FF),
++    tertiary         = PurpleColor,
++    onTertiary       = Color(0xFF2A1B45),
++    tertiaryContainer = Color(0xFF3B2D52),
++    onTertiaryContainer = Color(0xFFEADDFF),
+     background       = darkGmColors.bgDeep,
++    onBackground     = darkGmColors.textPrimary,
+     surface          = darkGmColors.bgCard,
++    onSurface        = darkGmColors.textPrimary,
+     surfaceVariant   = darkGmColors.bgItem,
+-    onBackground     = darkGmColors.textPrimary,
+-    onSurface        = darkGmColors.textPrimary,
+     onSurfaceVariant = darkGmColors.textSecondary,
+-    outline          = darkGmColors.border,
+-    outlineVariant   = darkGmColors.border2,
+-    error            = RedColor,
++    surfaceTint      = Coral,
++    surfaceBright    = Color(0xFF3A383F),
++    surfaceDim       = darkGmColors.bgDeep,
++    surfaceContainerLowest = Color(0xFF0F0D13),
++    surfaceContainerLow    = Color(0xFF1A171E),
++    surfaceContainer       = Color(0xFF1E1B21),
++    surfaceContainerHigh   = darkGmColors.bgItem,
++    surfaceContainerHighest = darkGmColors.bgActive,
++    inverseSurface   = Color(0xFFE6E1E5),
++    inverseOnSurface = Color(0xFF322F35),
++    inversePrimary   = Coral,
++    error            = Color(0xFFF2B8B5),
++    onError          = Color(0xFF601410),
++    errorContainer   = Color(0xFF8C1D18),
++    onErrorContainer = Color(0xFFF9DEDC),
++    outline          = darkGmColors.textTertiary,
++    outlineVariant   = darkGmColors.border,
++    scrim            = Color.Black,
+ )
+ 
+ private val LightColorScheme = lightColorScheme(
+     primary          = Coral,
+     onPrimary        = Color.White,
+-    primaryContainer = Color(0xFFFFE5DF),
+-    secondary        = BlueColor,
++    primaryContainer = Color(0xFFFFDAD2),
++    onPrimaryContainer = Color(0xFF3B0A02),
++    secondary        = Color(0xFF1B5FA8),
++    onSecondary      = Color.White,
++    secondaryContainer = Color(0xFFD6E4FF),
++    onSecondaryContainer = Color(0xFF001B3D),
++    tertiary         = Color(0xFF6B4E9E),
++    onTertiary       = Color.White,
++    tertiaryContainer = Color(0xFFEADDFF),
++    onTertiaryContainer = Color(0xFF21005D),
+     background       = lightGmColors.bgDeep,
++    onBackground     = lightGmColors.textPrimary,
+     surface          = lightGmColors.bgCard,
++    onSurface        = lightGmColors.textPrimary,
+     surfaceVariant   = lightGmColors.bgItem,
+-    onBackground     = lightGmColors.textPrimary,
+-    onSurface        = lightGmColors.textPrimary,
+     onSurfaceVariant = lightGmColors.textSecondary,
+-    outline          = lightGmColors.border,
+-    outlineVariant   = lightGmColors.border2,
+-    error            = Color(0xFFD32F2F),
++    surfaceTint      = Coral,
++    surfaceBright    = Color(0xFFFFFBFE),
++    surfaceDim       = Color(0xFFDED8E1),
++    surfaceContainerLowest = Color.White,
++    surfaceContainerLow    = lightGmColors.bgDeep,
++    surfaceContainer       = lightGmColors.bgItem,
++    surfaceContainerHigh   = lightGmColors.bgActive,
++    surfaceContainerHighest = Color(0xFFE6E0E9),
++    inverseSurface   = Color(0xFF313033),
++    inverseOnSurface = Color(0xFFF4EFF4),
++    inversePrimary   = Coral,
++    error            = Color(0xFFB3261E),
++    onError          = Color.White,
++    errorContainer   = Color(0xFFF9DEDC),
++    onErrorContainer = Color(0xFF410E0B),
++    outline          = lightGmColors.textTertiary,
++    outlineVariant   = lightGmColors.border,
++    scrim            = Color.Black,
+ )
+ 
+ @Composable
+@@ -67,7 +113,12 @@
+             colorScheme = if (useDark) DarkColorScheme else LightColorScheme,
+             typography  = Typography,
+             shapes      = gmShapes,
+-            content     = content,
+-        )
++        ) {
++            Surface(
++                color = gmColors.bgDeep,
++                contentColor = gmColors.textPrimary,
++                content = content,
++            )
++        }
+     }
+ }
+diff --git a/app/src/main/java/com/gitmob/android/ui/theme/GmColors.kt b/app/src/main/java/com/gitmob/android/ui/theme/GmColors.kt
+index 2804293cbf613dc7ab3b9615e5375b95e332aac7..691d06b0372ae944775eb4b0a95f75d208f2acf5 100644
+--- a/app/src/main/java/com/gitmob/android/ui/theme/GmColors.kt
++++ b/app/src/main/java/com/gitmob/android/ui/theme/GmColors.kt
+@@ -4,7 +4,7 @@
+ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.ui.graphics.Color
+ 
+-/** 动态主题色系——随浅/深模式切换，通过 LocalGmColors 提供给所有屏幕 */
++/** 动态主题色系——随浅/深模式切换，通过 LocalGmColors 提供给所有屏幕（Material 3 中性色） */
+ @Stable
+ data class GmColors(
+     val bgDeep: Color,
+@@ -20,28 +20,28 @@
+ )
+ 
+ val darkGmColors = GmColors(
+-    bgDeep      = Color(0xFF0F1117),
+-    bgCard      = Color(0xFF161B25),
+-    bgItem      = Color(0xFF1E2535),
+-    bgActive    = Color(0xFF252D40),
+-    border      = Color(0xFF2A3347),
+-    border2     = Color(0xFF3A4560),
+-    textPrimary   = Color(0xFFE8EAF0),
+-    textSecondary = Color(0xFF9BA3BA),
+-    textTertiary  = Color(0xFF5C6580),
++    bgDeep      = Color(0xFF141218),
++    bgCard      = Color(0xFF1D1B20),
++    bgItem      = Color(0xFF25232A),
++    bgActive    = Color(0xFF302E36),
++    border      = Color(0xFF36343B),
++    border2     = Color(0xFF49454F),
++    textPrimary   = Color(0xFFE6E1E5),
++    textSecondary = Color(0xFFCAC4D0),
++    textTertiary  = Color(0xFF938F99),
+     isDark        = true,
+ )
+ 
+ val lightGmColors = GmColors(
+-    bgDeep      = Color(0xFFF4F6FC),
+-    bgCard      = Color(0xFFFFFFFF),
+-    bgItem      = Color(0xFFF0F2F8),
+-    bgActive    = Color(0xFFE6EAF5),
+-    border      = Color(0xFFDDE1EC),
+-    border2     = Color(0xFFC8CDDE),
+-    textPrimary   = Color(0xFF0F1117),
+-    textSecondary = Color(0xFF5C6475),
+-    textTertiary  = Color(0xFF9BA3BA),
++    bgDeep      = Color(0xFFF7F2FA),
++    bgCard      = Color(0xFFFFFBFE),
++    bgItem      = Color(0xFFF3EDF7),
++    bgActive    = Color(0xFFECE6F0),
++    border      = Color(0xFFDED8E1),
++    border2     = Color(0xFFCAC4D0),
++    textPrimary   = Color(0xFF1C1B1F),
++    textSecondary = Color(0xFF49454F),
++    textTertiary  = Color(0xFF79747E),
+     isDark        = false,
+ )
+ 
+diff --git a/app/src/main/java/com/gitmob/android/ui/theme/Color.kt b/app/src/main/java/com/gitmob/android/ui/theme/Color.kt
+index ad6c17ce0bf9003a7ec92bac0ba26650cf319c4b..2e945fa5148b2f3e2ccbf6cbfb4aa48f002fb866 100644
+--- a/app/src/main/java/com/gitmob/android/ui/theme/Color.kt
++++ b/app/src/main/java/com/gitmob/android/ui/theme/Color.kt
+@@ -2,21 +2,24 @@
+ 
+ import androidx.compose.ui.graphics.Color
+ 
++// 品牌强调色（保留 GitMob 的珊瑚色）
+ val Coral      = Color(0xFFFF6B4A)
+ val CoralLight = Color(0xFFFF8C70)
+ val CoralDim   = Color(0x26FF6B4A)
+ 
+-val BgDeep   = Color(0xFF0F1117)
+-val BgCard   = Color(0xFF161B25)
+-val BgItem   = Color(0xFF1E2535)
+-val BgActive = Color(0xFF252D40)
+-val Border   = Color(0xFF2A3347)
+-val Border2  = Color(0xFF3A4560)
++// Material 3 深色中性色
++val BgDeep   = Color(0xFF141218)
++val BgCard   = Color(0xFF1D1B20)
++val BgItem   = Color(0xFF25232A)
++val BgActive = Color(0xFF302E36)
++val Border   = Color(0xFF36343B)
++val Border2  = Color(0xFF49454F)
+ 
+-val TextPrimary   = Color(0xFFE8EAF0)
+-val TextSecondary = Color(0xFF9BA3BA)
+-val TextTertiary  = Color(0xFF5C6580)
++val TextPrimary   = Color(0xFFE6E1E5)
++val TextSecondary = Color(0xFFCAC4D0)
++val TextTertiary  = Color(0xFF938F99)
+ 
++// 语义色（保持原有辨识度）
+ val Green      = Color(0xFF4ADE80)
+ val GreenDim   = Color(0x1F4ADE80)
+ val Yellow     = Color(0xFFFBBF24)
+diff --git a/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt b/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+index a6428732c05e8cda5fd549498ca92c840b9c1b82..083dd2d56cc633d574be27d362d8e34daf7b438b 100644
+--- a/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
++++ b/app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
+@@ -45,7 +45,6 @@
+ import com.gitmob.android.ui.repo.RepoDetailScreen
+ import com.gitmob.android.ui.repo.RepoDetailViewModel
+ import com.gitmob.android.ui.home.HomeScreen
+-import com.gitmob.android.ui.home.HomeViewModel
+ import com.gitmob.android.ui.repos.RepoListScreen
+ import com.gitmob.android.ui.search.SearchCategory
+ import com.gitmob.android.ui.search.SearchScreen
+@@ -128,7 +127,6 @@
+ }
+  
+ sealed class BottomTab(val route: String, val label: String, val icon: ImageVector) {
+-    object Home     : BottomTab("tab_home",     "主页",   Icons.Default.Home)
+     object Remote   : BottomTab("tab_remote",   "仓库",   Icons.Default.Cloud)
+     object Settings : BottomTab("tab_settings", "设置",   Icons.Default.Settings)
+ }
+@@ -1005,7 +1003,7 @@
+     onSettingsTabClick: () -> Unit = {},
+ ) {
+     val c = LocalGmColors.current
+-    val tabs = listOf(BottomTab.Home, BottomTab.Remote, BottomTab.Settings)
++    val tabs = listOf(BottomTab.Remote, BottomTab.Settings)
+     val tabNavController = rememberNavController()
+     val navBackStack by tabNavController.currentBackStackEntryAsState()
+     val currentRoute = navBackStack?.destination?.route
+@@ -1027,64 +1025,14 @@
+         }
+     }
+ 
+-    /** 切换到仓库 Tab 并可选地执行额外操作 */
+-    fun navigateToRemote(extra: () -> Unit = {}) {
+-        extra()
+-        tabNavController.navigate(BottomTab.Remote.route) {
+-            popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
+-            launchSingleTop = true; restoreState = true
+-        }
+-    }
+-
+     // 用 Column 替代 Scaffold：避免嵌套 Scaffold 造成 bottomBar insets 重复
+     Column(modifier = Modifier.fillMaxSize()) {
+ 
+         Box(modifier = Modifier.weight(1f)) {
+             NavHost(
+                 navController = tabNavController,
+-                startDestination = BottomTab.Home.route,
++                startDestination = BottomTab.Remote.route,
+             ) {
+-                composable(BottomTab.Home.route) {
+-                    val homeVm: HomeViewModel = viewModel()
+-                    LogManager.i("NavGraph", "🎯 BottomTab.Home.route 重建，HomeViewModel 已获取")
+-                    HomeScreen(
+-                        onSearchClick   = onSearchClick,
+-                        onSettingsClick = {
+-                            tabNavController.navigate(BottomTab.Settings.route) {
+-                                popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
+-                                launchSingleTop = true; restoreState = true
+-                            }
+-                        },
+-                        onRepoClick     = onRepoClick,
+-                        onReposClick    = {
+-                            // 重置回当前用户的仓库，同时退出星标模式，再跳转到仓库 Tab
+-                            navigateToRemote {
+-                                starVm.exitStarMode()
+-                                repoListVm.resetToCurrentUser()
+-                            }
+-                        },
+-                        onStarredClick  = {
+-                            // 激活星标模式，再跳转到仓库 Tab
+-                            navigateToRemote {
+-                                repoListVm.resetToCurrentUser()
+-                                starVm.toggleStarMode()
+-                            }
+-                        },
+-                        onOrgClick      = { org, orgs ->
+-                            // 切换到对应组织上下文，再跳转到仓库 Tab
+-                            navigateToRemote {
+-                                repoListVm.setUserOrgs(orgs)
+-                                repoListVm.switchContext(
+-                                    com.gitmob.android.ui.repos.OrgContext(
+-                                        login = org.login, avatarUrl = org.avatarUrl, isUser = false
+-                                    )
+-                                )
+-                            }
+-                        },
+-                        onUserClick     = onUserClick,
+-                        vm = homeVm,
+-                    )
+-                }
+                 composable(BottomTab.Remote.route) {
+                     RepoListScreen(
+                         onRepoClick    = onRepoClick,

@@ -2,21 +2,24 @@ package com.gitmob.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+// 品牌强调色（保留 GitMob 的珊瑚色）
 val Coral      = Color(0xFFFF6B4A)
 val CoralLight = Color(0xFFFF8C70)
 val CoralDim   = Color(0x26FF6B4A)
 
-val BgDeep   = Color(0xFF0F1117)
-val BgCard   = Color(0xFF161B25)
-val BgItem   = Color(0xFF1E2535)
-val BgActive = Color(0xFF252D40)
-val Border   = Color(0xFF2A3347)
-val Border2  = Color(0xFF3A4560)
+// Material 3 深色中性色
+val BgDeep   = Color(0xFF141218)
+val BgCard   = Color(0xFF1D1B20)
+val BgItem   = Color(0xFF25232A)
+val BgActive = Color(0xFF302E36)
+val Border   = Color(0xFF36343B)
+val Border2  = Color(0xFF49454F)
 
-val TextPrimary   = Color(0xFFE8EAF0)
-val TextSecondary = Color(0xFF9BA3BA)
-val TextTertiary  = Color(0xFF5C6580)
+val TextPrimary   = Color(0xFFE6E1E5)
+val TextSecondary = Color(0xFFCAC4D0)
+val TextTertiary  = Color(0xFF938F99)
 
+// 语义色（保持原有辨识度）
 val Green      = Color(0xFF4ADE80)
 val GreenDim   = Color(0x1F4ADE80)
 val Yellow     = Color(0xFFFBBF24)
