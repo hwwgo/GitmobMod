@@ -357,9 +357,6 @@ fun AppNavGraph(
                         popUpTo(Route.Main.path) { saveState = true }
                     }
                 },
-                onSearchClick = {
-                    navController.navigate(Route.Search.path)
-                },
             )
         }
  
@@ -810,7 +807,6 @@ fun AppNavGraph(
         ) { backStackEntry ->
             val login = backStackEntry.arguments?.getString("login") ?: ""
             val homeVm: com.gitmob.android.ui.home.HomeViewModel = viewModel()
-            val favVm: com.gitmob.android.data.FavoritesManager = viewModel()
             
             com.gitmob.android.ui.home.HomeScreen(
                 onSearchClick = { 
@@ -851,7 +847,6 @@ fun AppNavGraph(
                 },
                 targetUserLogin = login,
                 vm = homeVm,
-                favVm = favVm,
             )
         }
         
@@ -885,7 +880,6 @@ fun AppNavGraph(
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
-                onSearchClick = { navController.navigate(Route.Search.path) },
             )
         }
         
@@ -919,7 +913,6 @@ fun AppNavGraph(
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
-                onSearchClick = { navController.navigate(Route.Search.path) },
             )
         }
     }
@@ -941,7 +934,6 @@ private fun MainScreen(
     repoListVm: com.gitmob.android.ui.repos.RepoListViewModel,
     onSwitchAccount: (com.gitmob.android.auth.AccountInfo) -> Unit = {},
     onAddAccount: () -> Unit = {},
-    onSearchClick: () -> Unit = {},
     onSettingsTabClick: () -> Unit = {},
 ) {
     val c = LocalGmColors.current
@@ -982,7 +974,6 @@ private fun MainScreen(
                             onCreateRepo(org)
                         },
                         vm             = repoListVm,
-                        onSearchClick  = onSearchClick,
                     )
                 }
                 composable(BottomTab.Settings.route) {

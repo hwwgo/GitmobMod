@@ -192,11 +192,6 @@ data class RepoDetailState(
     val releaseAssetUploadCurrentFile: String = "",
     val releaseAssetUploadResults: List<Pair<String, Boolean>> = emptyList(),  // (fileName, success)
 
-    // 复刻仓库
-    val showCreateForkDialog: Boolean = false,
-    val creatingFork: Boolean = false,
-    val createForkError: String? = null,
-    val createForkSuccess: Boolean = false,
 )
 
 enum class ForkSyncCommitsType {

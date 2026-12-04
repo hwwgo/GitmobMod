@@ -52,12 +52,11 @@ fun RepoListScreen(
     onCreateRepo: () -> Unit,
     onBack: () -> Unit = {},
     vm: RepoListViewModel = viewModel(),
-    onSearchClick: () -> Unit = {},
 ) {
     val c = LocalGmColors.current
     val state by vm.state.collectAsState()
-    val repos = remember(state.repos, state.searchQuery, state.filterState) {
-        filterAndSortRepos(state.repos, state.searchQuery, state.filterState)
+    val repos = remember(state.repos, state.filterState) {
+        filterAndSortRepos(state.repos, state.filterState)
     }
     var showOrgMenu by remember { mutableStateOf(false) }
     
@@ -229,27 +228,6 @@ fun RepoListScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // 搜索框
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = vm::setSearch,
-                placeholder = { Text("搜索仓库…", color = c.textTertiary, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = c.textTertiary, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty())
-                        IconButton(onClick = { vm.setSearch("") }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Close, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
-                        }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgCard, unfocusedContainerColor = c.bgCard,
-                    focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                    focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                ),
-            )
             RepoFilterToolbar(
                 state = state,
                 c = c,

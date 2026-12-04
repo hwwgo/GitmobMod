@@ -1313,64 +1313,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     fun clearToast() = _state.update { it.copy(toast = null) }
     fun clearGitOpResult() = _state.update { it.copy(gitOpResult = null) }
 
-    // 复刻仓库相关方法
-    fun showCreateForkDialog() = _state.update {
-        it.copy(
-            showCreateForkDialog = true,
-            createForkError = null,
-            createForkSuccess = false
-        )
-    }
-
-    fun hideCreateForkDialog() = _state.update {
-        it.copy(
-            showCreateForkDialog = false,
-            createForkError = null,
-            createForkSuccess = false
-        )
-    }
-
-    /**
-     * 创建复刻仓库
-     */
-    fun createFork(
-        name: String? = null,
-        organization: String? = null,
-        defaultBranchOnly: Boolean = false,
-    ) = viewModelScope.launch {
-        _state.update {
-            it.copy(
-                creatingFork = true,
-                createForkError = null,
-                createForkSuccess = false
-            )
-        }
-
-        try {
-            val result = repository.createFork(
-                owner = owner,
-                repo = currentRepoName,
-                name = name?.ifBlank { null },
-                organization = organization?.ifBlank { null },
-                defaultBranchOnly = defaultBranchOnly
-            )
-            _state.update {
-                it.copy(
-                    creatingFork = false,
-                    createForkSuccess = true,
-                    toast = "正在创建复刻，您稍后可以在您的仓库中查看"
-                )
-            }
-        } catch (e: Exception) {
-            _state.update {
-                it.copy(
-                    creatingFork = false,
-                    createForkError = e.message ?: "创建复刻失败"
-                )
-            }
-        }
-    }
-    
     // 文件历史相关方法
     fun showFileHistory(content: GHContent) = viewModelScope.launch {
         _state.update { it.copy(showFileHistorySheet = true, selectedFileForHistory = content, fileHistoryLoading = true, fileHistoryPage = 1, fileHistoryHasMore = false) }

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
@@ -86,8 +85,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.defaultMinSize
 import okhttp3.Request
-import com.gitmob.android.data.FavoritesManager
-import com.gitmob.android.ui.home.AddToFavoritesDialog
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,19 +128,6 @@ fun RepoDetailScreen(
     var showBranchDialog by remember { mutableStateOf(false) }
     var showNewBranchDialog by remember { mutableStateOf(false) }
     var showSettingsMenu by remember { mutableStateOf(false) }
-    var showFavoritesDialog by remember { mutableStateOf(false) }
-    val favVm: FavoritesManager = viewModel()
-    state.userLogin.takeIf { it.isNotBlank() }?.let { login ->
-        LaunchedEffect(login) { favVm.init(login) }
-    }
-    val favState by favVm.state.collectAsState()
-    val isCurrentRepoFavorited = state.repo?.fullName?.let { favVm.isFavorited(it) } ?: false
-
-    // 仓库成功加载后：若已收藏则同步最新数据（stars/language/description 等）
-    LaunchedEffect(state.repo) {
-        val repo = state.repo ?: return@LaunchedEffect
-        favVm.updateFavRepoData(repo)
-    }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -150,6 +135,8 @@ fun RepoDetailScreen(
     var showTransferDialog by remember { mutableStateOf(false) }
     var showCreateFileDialog by remember { mutableStateOf(false) }
     var showCreateFileTypeMenu by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
     var showWatchSheet by remember { mutableStateOf(false) }
     var showToggleIssuesDialog by remember { mutableStateOf(false) }
     var showToggleDiscussionsDialog by remember { mutableStateOf(false) }
@@ -459,21 +446,6 @@ fun RepoDetailScreen(
                                     },
                                 )
                             }
-                            // 收藏不需要权限
-                            DropdownMenuItem(
-                                text = { Text(if (isCurrentRepoFavorited) "已收藏" else "收藏仓库", fontSize = 14.sp, color = c.textPrimary) },
-                                leadingIcon = {
-                                    Icon(
-                                        if (isCurrentRepoFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                        null, tint = if (isCurrentRepoFavorited) Coral else c.textSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showSettingsMenu = false
-                                    showFavoritesDialog = true
-                                },
-                            )
                             // 订阅通知不需要权限
                             DropdownMenuItem(
                                 text = { Text("订阅通知", fontSize = 14.sp, color = c.textPrimary) },
@@ -579,18 +551,15 @@ fun RepoDetailScreen(
                     title = { Text("仓库已删除", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
                     text = {
                         Text(
-                            "「$owner/$repoName」已不存在（可能已被删除或设为私有）。\n是否同时删除收藏记录？",
+                            "「$owner/$repoName」已不存在（可能已被删除或设为私有）。",
                             color = c.textSecondary, fontSize = 14.sp,
                         )
                     },
                     confirmButton = {
                         Button(
-                            onClick = { favVm.removeFavorite("$owner/$repoName"); onBack() },
+                            onClick = { onBack() },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF85149)),
-                        ) { Text("删除收藏并返回") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { onBack() }) { Text("仅返回", color = c.textSecondary) }
+                        ) { Text("返回") }
                     },
                 )
             }
@@ -640,21 +609,7 @@ fun RepoDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatItem(Icons.Default.Star, "${repo.stars}", Yellow, onClick = { vm.showStargazersSheet() })
                     StatItem(Icons.Default.Share, "${repo.forks}", c.textSecondary, onClick = { vm.showForksSheet() })
-                    StatItem(Icons.Default.ErrorOutline, "${repo.openIssues}", Green)
-                    
-                    IconButton(
-                        onClick = { if (!permission.isOwner) vm.showCreateForkDialog() },
-                        enabled = !permission.isOwner,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Share,
-                            contentDescription = "复刻仓库",
-                            tint = if (permission.isOwner) c.textTertiary else c.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    
+
                     Spacer(Modifier.weight(1f))
                     
                     if (!repo.language.isNullOrBlank()) {
@@ -823,13 +778,6 @@ fun RepoDetailScreen(
                         onDiscussionClick = onDiscussionClick)
                 }
             }
-        }
-    }
-
-    // ── 收藏对话框 ────────────────────────────────────────────────────────────
-    if (showFavoritesDialog) {
-        state.repo?.let { repo ->
-            AddToFavoritesDialog(repo = repo, favVm = favVm, c = c, onDismiss = { showFavoritesDialog = false })
         }
     }
 
@@ -1383,154 +1331,6 @@ fun RepoDetailScreen(
         )
     }
 
-    if (state.showCreateForkDialog) {
-        data class ForkTarget(val login: String, val avatarUrl: String?, val label: String)
-        
-        val forkTargets = remember(state.userLogin, state.userAvatar, state.userOrgs) {
-            buildList {
-                if (state.userLogin.isNotBlank()) {
-                    add(ForkTarget(state.userLogin, state.userAvatar, "（你）"))
-                }
-                state.userOrgs.forEach { org ->
-                    add(ForkTarget(org.login, org.avatarUrl, ""))
-                }
-            }
-        }
-        
-        var selectedTarget by remember { mutableStateOf(forkTargets.firstOrNull()?.login.orEmpty()) }
-        var forkName by remember { mutableStateOf(vm.state.value.currentRepoName) }
-        var forkDefaultBranchOnly by remember { mutableStateOf(false) }
-        
-        AlertDialog(
-            onDismissRequest = { vm.hideCreateForkDialog() },
-            containerColor = c.bgCard,
-            title = { Text("复刻仓库", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        "将 ${vm.owner}/${vm.state.value.currentRepoName} 复刻到",
-                        color = c.textSecondary,
-                        fontSize = 14.sp
-                    )
-                    
-                    Text("选择所有者", fontSize = 12.sp, color = c.textSecondary)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        forkTargets.forEach { target ->
-                            val isSelected = selectedTarget == target.login
-                            val bg = if (isSelected) CoralDim else Color.Transparent
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(bg, RoundedCornerShape(8.dp))
-                                    .clickable { selectedTarget = target.login }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                coil3.compose.AsyncImage(
-                                    model = target.avatarUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(c.bgItem),
-                                )
-                                Text(
-                                    "${target.login}${target.label}",
-                                    color = if (isSelected) Coral else c.textPrimary,
-                                    fontSize = 13.sp,
-                                )
-                                if (isSelected) {
-                                    Spacer(Modifier.weight(1f))
-                                    Icon(Icons.Default.Check, null, tint = Coral, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                    
-                    OutlinedTextField(
-                        value = forkName,
-                        onValueChange = { forkName = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("仓库名称") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
-                    )
-                    
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(
-                            checked = forkDefaultBranchOnly,
-                            onCheckedChange = { forkDefaultBranchOnly = it },
-                            colors = CheckboxDefaults.colors(checkedColor = Coral)
-                        )
-                        Text(
-                            "仅复制 ${state.repo?.defaultBranch ?: "main"} 分支",
-                            color = c.textPrimary,
-                            fontSize = 14.sp
-                        )
-                    }
-                    
-                    if (state.createForkError != null) {
-                        Text(
-                            state.createForkError!!,
-                            color = RedColor,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val organization = if (selectedTarget == state.userLogin) null else selectedTarget
-                        vm.createFork(
-                            name = forkName,
-                            organization = organization,
-                            defaultBranchOnly = forkDefaultBranchOnly
-                        )
-                    },
-                    enabled = selectedTarget.isNotBlank() && forkName.isNotBlank() && !state.creatingFork,
-                    colors = ButtonDefaults.buttonColors(containerColor = Coral),
-                ) {
-                    if (state.creatingFork) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text("复刻到 $selectedTarget", color = Color.White)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { vm.hideCreateForkDialog() }) {
-                    Text("取消", color = c.textSecondary)
-                }
-            },
-        )
-        
-        LaunchedEffect(state.createForkSuccess) {
-            if (state.createForkSuccess) {
-                vm.hideCreateForkDialog()
-            }
-        }
-    }
-
     if (showCreateFileTypeMenu) {
         AlertDialog(
             onDismissRequest = { showCreateFileTypeMenu = false },
@@ -1594,12 +1394,98 @@ fun RepoDetailScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Git 子模块")
                     }
+                    Button(
+                        onClick = {
+                            showCreateFileTypeMenu = false
+                            newFolderName = ""
+                            showNewFolderDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Yellow,
+                            contentColor = Color(0xFF10131C),
+                        )
+                    ) {
+                        Icon(Icons.Default.CreateNewFolder, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("文件夹")
+                    }
                     TextButton(
                         onClick = { showCreateFileTypeMenu = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("取消", color = c.textSecondary)
                     }
+                }
+            },
+        )
+    }
+
+    if (showNewFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            containerColor = c.bgCard,
+            title = { Text("新建文件夹", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        singleLine = true,
+                        label = { Text("文件夹名称") },
+                        placeholder = { Text("docs", color = c.textTertiary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Coral,
+                            unfocusedBorderColor = c.border,
+                            focusedTextColor = c.textPrimary,
+                            unfocusedTextColor = c.textPrimary,
+                            focusedContainerColor = c.bgItem,
+                            unfocusedContainerColor = c.bgItem,
+                            focusedLabelColor = Coral,
+                            unfocusedLabelColor = c.textTertiary,
+                        ),
+                    )
+                    Text(
+                        "Git 不支持空目录，将在文件夹内创建 .gitkeep 占位文件；" +
+                            "如需自定义内容，可直接在文件夹中新建文件。",
+                        fontSize = 11.sp, color = c.textTertiary,
+                    )
+                    if (state.currentPath.isNotEmpty()) {
+                        Text(
+                            "位置：${state.currentPath}/",
+                            fontSize = 11.sp, color = c.textTertiary,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val name = newFolderName.trim().trim('/')
+                        if (name.isNotEmpty()) {
+                            val dir = if (state.currentPath.isNotEmpty()) {
+                                "${state.currentPath}/$name"
+                            } else {
+                                name
+                            }
+                            showNewFolderDialog = false
+                            vm.createOrUpdateFile(
+                                path = "$dir/.gitkeep",
+                                message = "Create folder $name",
+                                content = "",
+                            )
+                        }
+                    },
+                    enabled = newFolderName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Coral),
+                ) {
+                    Text("创建")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolderDialog = false }) {
+                    Text("取消", color = c.textSecondary)
                 }
             },
         )

@@ -44,19 +44,12 @@ import com.gitmob.android.auth.ThemeMode
 import com.gitmob.android.auth.TokenStorage
 import com.gitmob.android.ui.theme.*
 import com.gitmob.android.ui.update.UpdateDialog
-import com.gitmob.android.util.EmojiManager
 import com.gitmob.android.util.GmDownloadManager
-import com.gitmob.android.util.LanguageManager
-import com.gitmob.android.util.LogLevel
 import com.gitmob.android.util.LogManager
 import com.gitmob.android.util.UpdateManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.painterResource
 import com.gitmob.android.R
@@ -73,14 +66,6 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
-import androidx.compose.material.icons.filled.FileUpload
-import com.gitmob.android.data.FavoritesManager
-import com.gitmob.android.data.ImportConflict
-import com.gitmob.android.data.ImportConflictType
-import com.gitmob.android.data.ImportResult
-import com.gitmob.android.data.ConflictResolution
-import com.gitmob.android.ui.filepicker.FilePickerScreen
-import com.gitmob.android.ui.filepicker.PickerMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,10 +86,6 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val profile by tokenStorage.userProfile.collectAsState(initial = null)
-    val logLevelIdx by tokenStorage.logLevel.collectAsState(initial = 1)
-
-    // FavoritesManager 实例
-    val favoritesManager = androidx.lifecycle.viewmodel.compose.viewModel<FavoritesManager>()
 
     // 多账号
     val accountStore = remember { com.gitmob.android.auth.AccountStore(context) }
@@ -114,10 +95,6 @@ fun SettingsScreen(
         allAccounts.find { it.login == activeLogin }
     }
 
-    // 初始化 FavoritesManager
-    LaunchedEffect(activeLogin) {
-        activeLogin?.let { favoritesManager.init(it) }
-    }
     var accountCardExpanded by remember { mutableStateOf(false) }
 
     var rootCheckMsg by remember { mutableStateOf<String?>(null) }
@@ -125,19 +102,9 @@ fun SettingsScreen(
     var showAbout by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showRevokeDialog by remember { mutableStateOf(false) }
-    var showExportLogPicker by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var checkingForUpdate by remember { mutableStateOf(false) }
     var latestRelease by remember { mutableStateOf<UpdateManager.Release?>(null) }
-
-    // 收藏夹导出导入
-    var showExportFavPicker by remember { mutableStateOf(false) }
-    var showImportFavPicker by remember { mutableStateOf(false) }
-    var showImportConflictDialog by remember { mutableStateOf(false) }
-    var importJsonString by remember { mutableStateOf("") }
-    var importResult by remember { mutableStateOf<ImportResult?>(null) }
-    var importResolutions by remember { mutableStateOf<Map<Int, ConflictResolution>>(emptyMap()) }
-    var showImportResultDialog by remember { mutableStateOf(false) }
 
     // Token显示相关
     var showTokenDialog by remember { mutableStateOf(false) }
@@ -283,145 +250,6 @@ fun SettingsScreen(
         )
     }
 
-    // 导出日志：用文件选择器选择保存目录
-    if (showExportLogPicker) {
-        LogManager.d("Settings", "FilePickerScreen 正在显示，showExportLogPicker=true")
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = {
-                LogManager.d("Settings", "Dialog onDismissRequest 被调用")
-                showExportLogPicker = false
-            },
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false
-            )
-        ) {
-            com.gitmob.android.ui.filepicker.FilePickerScreen(
-                title       = "选择日志导出目录",
-                mode        = com.gitmob.android.ui.filepicker.PickerMode.DIRECTORY,
-                rootEnabled = rootEnabled,
-                onConfirm   = { dir, _ ->
-                    LogManager.d("Settings", "FilePickerScreen 确认选择目录: $dir")
-                    showExportLogPicker = false
-                    scope.launch {
-                        LogManager.d("Settings", "开始调用 exportLogs 函数")
-                        exportLogs(dir)
-                    }
-                },
-                onDismiss = {
-                    LogManager.d("Settings", "FilePickerScreen 被关闭")
-                    showExportLogPicker = false
-                },
-            )
-        }
-    }
-
-    // 导出收藏夹
-    if (showExportFavPicker) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { showExportFavPicker = false },
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false
-            )
-        ) {
-            com.gitmob.android.ui.filepicker.FilePickerScreen(
-                title       = "选择收藏夹导出目录",
-                mode        = com.gitmob.android.ui.filepicker.PickerMode.DIRECTORY,
-                rootEnabled = rootEnabled,
-                onConfirm   = { dir, _ ->
-                    showExportFavPicker = false
-                    scope.launch {
-                        exportFavorites(dir, favoritesManager.exportFavorites())
-                    }
-                },
-                onDismiss = {
-                    showExportFavPicker = false
-                },
-            )
-        }
-    }
-
-    // 导入收藏夹
-    if (showImportFavPicker) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { showImportFavPicker = false },
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false
-            )
-        ) {
-            com.gitmob.android.ui.filepicker.FilePickerScreen(
-                title       = "选择收藏夹 JSON 文件",
-                mode        = com.gitmob.android.ui.filepicker.PickerMode.SINGLE_FILE,
-                allowedExtensions = listOf("json"),
-                rootEnabled = rootEnabled,
-                onConfirm   = { _, files ->
-                    showImportFavPicker = false
-                    scope.launch {
-                        val file = files.firstOrNull()
-                        if (file != null) {
-                            val json = readImportFile(file)
-                            if (json != null) {
-                                importJsonString = json
-                                val result = favoritesManager.analyzeImport(json)
-                                importResult = result
-                                if (result.success && result.conflicts.isNotEmpty()) {
-                                    showImportConflictDialog = true
-                                } else if (result.success) {
-                                    val finalResult = favoritesManager.performImport(json)
-                                    importResult = finalResult
-                                    showImportResultDialog = true
-                                } else {
-                                    importResult = result
-                                    showImportResultDialog = true
-                                }
-                            }
-                        }
-                    }
-                },
-                onDismiss = {
-                    showImportFavPicker = false
-                },
-            )
-        }
-    }
-
-    // 导入冲突处理弹窗
-    if (showImportConflictDialog && importResult != null) {
-        ConflictResolutionDialog(
-            conflicts = importResult!!.conflicts,
-            onConfirm = { resolutions ->
-                importResolutions = resolutions
-                showImportConflictDialog = false
-                scope.launch {
-                    val finalResult = favoritesManager.performImport(importJsonString, resolutions)
-                    importResult = finalResult
-                    showImportResultDialog = true
-                }
-            },
-            onDismiss = {
-                showImportConflictDialog = false
-            },
-            c = c
-        )
-    }
-
-    // 导入结果弹窗
-    if (showImportResultDialog && importResult != null) {
-        ImportResultDialog(
-            result = importResult!!,
-            onDismiss = {
-                showImportResultDialog = false
-                importResult = null
-            },
-            c = c
-        )
-    }
-
     Scaffold(
         containerColor = c.bgDeep,
         snackbarHost = {
@@ -484,7 +312,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    profile!!.second,
+                                    profile!!.first,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp, color = c.textPrimary,
                                 )
@@ -502,10 +330,6 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            Text(
-                                "@${profile!!.first}",
-                                fontSize = 12.sp, color = c.textSecondary,
-                            )
                         }
                         // 展开/收起箭头（有多账号时才显示）
                         Icon(
@@ -650,6 +474,9 @@ fun SettingsScreen(
                         if (i < 2) SDivider(c)
                     }
             }
+
+            // ── 上传设置（位于高级设置之上）─────────────────────
+            UploadSettingsSection(c = c)
 
             // ── 高级 ──────────────────────────────────────────
             SLabel("高级", c)
@@ -842,259 +669,6 @@ fun SettingsScreen(
                     c = c,
                 )
 
-            }
-
-            // ── 数据 ──────────────────────────────────────────
-            UploadSettingsSection(c = c)
-
-            SLabel("数据", c)
-            SCard(c) {
-                // ── 语言数据 ──────────────────────────────────────────────
-                val hasLangData = remember { mutableStateOf(LanguageManager.hasLanguageData(context)) }
-                var langFetching by remember { mutableStateOf(false) }
-                var langResult by remember { mutableStateOf<String?>(null) }
-                langResult?.let { msg ->
-                    LaunchedEffect(msg) { kotlinx.coroutines.delay(3000); langResult = null }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SIconBox(
-                        color = if (hasLangData.value) BlueDim else c.bgItem,
-                        icon = Icons.Default.Code,
-                        tint = if (hasLangData.value) BlueColor else c.textTertiary,
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (hasLangData.value) "语言数据" else "语言数据（未获取）",
-                            fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            if (hasLangData.value) "已获取 · 语言筛选使用本地数据及颜色"
-                            else "未获取 · 语言筛选仅显示已加载仓库的语言",
-                            fontSize = 12.sp, color = c.textSecondary,
-                        )
-                        langResult?.let { msg ->
-                            Text(msg, fontSize = 12.sp,
-                                color = if (msg.startsWith("✓")) Green else Color(0xFFF85149),
-                                modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                    if (langFetching) {
-                        CircularProgressIndicator(color = BlueColor,
-                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        TextButton(onClick = {
-                            langFetching = true
-                            scope.launch {
-                                val res = LanguageManager.fetchAndSave(context)
-                                langFetching = false
-                                if (res.isSuccess) {
-                                    hasLangData.value = true
-                                    langResult = "✓ 已获取 ${res.getOrDefault(0)} 种语言"
-                                } else {
-                                    langResult = "✗ ${res.exceptionOrNull()?.message ?: "获取失败"}"
-                                }
-                            }
-                        }) {
-                            Text(
-                                if (hasLangData.value) "更新" else "获取",
-                                color = BlueColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                SDivider(c)
-
-                // ── Emoji 数据 ──────────────────────────────────────────────
-                val hasEmojiData = remember { mutableStateOf(EmojiManager.hasEmojiData(context)) }
-                var emojiFetching by remember { mutableStateOf(false) }
-                var emojiResult by remember { mutableStateOf<String?>(null) }
-                emojiResult?.let { msg ->
-                    LaunchedEffect(msg) { kotlinx.coroutines.delay(3000); emojiResult = null }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SIconBox(
-                        color = if (hasEmojiData.value) PurpleDim else c.bgItem,
-                        icon = Icons.Default.EmojiEmotions,
-                        tint = if (hasEmojiData.value) PurpleColor else c.textTertiary,
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (hasEmojiData.value) "Emoji 数据" else "Emoji 数据（未获取）",
-                            fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            if (hasEmojiData.value) "已获取 · 标签中的 emoji 标记将转换为字符"
-                            else "未获取 · 标签中的 emoji 标记将原样显示",
-                            fontSize = 12.sp, color = c.textSecondary,
-                        )
-                        emojiResult?.let { msg ->
-                            Text(msg, fontSize = 12.sp,
-                                color = if (msg.startsWith("✓")) Green else Color(0xFFF85149),
-                                modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                    if (emojiFetching) {
-                        CircularProgressIndicator(color = PurpleColor,
-                            modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        TextButton(onClick = {
-                            emojiFetching = true
-                            scope.launch {
-                                val res = EmojiManager.fetchAndSave(context)
-                                emojiFetching = false
-                                if (res.isSuccess) {
-                                    hasEmojiData.value = true
-                                    emojiResult = "✓ 已获取 ${res.getOrDefault(0)} 个 emoji"
-                                } else {
-                                    emojiResult = "✗ ${res.exceptionOrNull()?.message ?: "获取失败"}"
-                                }
-                            }
-                        }) {
-                            Text(
-                                if (hasEmojiData.value) "更新" else "获取",
-                                color = PurpleColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ── 收藏夹 ──────────────────────────────────────────
-            SLabel("收藏夹", c)
-            SCard(c) {
-                SRow(
-                    title = "导出收藏夹",
-                    subtitle = "将当前用户的收藏夹数据导出为 JSON 文件",
-                    leadingIcon = {
-                        SIconBox(GreenDim, Icons.Default.FileDownload, Green)
-                    },
-                    trailing = {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null,
-                            tint = c.textTertiary, modifier = Modifier.size(16.dp))
-                    },
-                    onClick = {
-                        showExportFavPicker = true
-                    },
-                    c = c,
-                )
-                SDivider(c)
-                SRow(
-                    title = "导入收藏夹",
-                    subtitle = "从 JSON 文件导入收藏夹数据到当前用户",
-                    leadingIcon = {
-                        SIconBox(BlueDim, Icons.Default.FileUpload, BlueColor)
-                    },
-                    trailing = {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null,
-                            tint = c.textTertiary, modifier = Modifier.size(16.dp))
-                    },
-                    onClick = {
-                        showImportFavPicker = true
-                    },
-                    c = c,
-                )
-            }
-
-            // ── 日志 ──────────────────────────────────────────
-            SLabel("调试", c)
-            SCard(c) {
-                // 日志等级选择（内联显示，不用弹窗）
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SIconBox(c.bgItem, Icons.Default.BugReport, BlueColor)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("日志等级", fontSize = 15.sp, color = c.textPrimary)
-                            Text(
-                                "当前：${LogLevel.entries.getOrElse(logLevelIdx) { LogLevel.DEBUG }.name}",
-                                fontSize = 12.sp, color = c.textSecondary,
-                            )
-                        }
-                    }
-                    val levels = LogLevel.entries.filter { it != LogLevel.NONE }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        levels.forEachIndexed { idx, level ->
-                            val selected = logLevelIdx == idx
-                            val (bg, fg) = when (level) {
-                                LogLevel.VERBOSE -> Color(0x1FA78BFA) to PurpleColor
-                                LogLevel.DEBUG   -> BlueDim to BlueColor
-                                LogLevel.INFO    -> GreenDim to Green
-                                LogLevel.WARN    -> YellowDim to Yellow
-                                LogLevel.ERROR   -> RedDim to RedColor
-                                else             -> c.bgItem to c.textTertiary
-                            }
-                            FilterChip(
-                                selected = selected,
-                                onClick  = {
-                                    scope.launch { tokenStorage.setLogLevel(idx) }
-                                    LogManager.setLevel(level)
-                                },
-                                label    = { Text(level.name, fontSize = 10.sp) },
-                                colors   = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = bg,
-                                    selectedLabelColor     = fg,
-                                ),
-                                modifier = Modifier.height(28.dp),
-                            )
-                        }
-                    }
-                }
-
-                SDivider(c)
-
-                // 导出日志
-                SRow(
-                    title = "导出日志",
-                    subtitle = "选择目录保存日志文件",
-                    leadingIcon = {
-                        SIconBox(GreenDim, Icons.Default.FileUpload, Green)
-                    },
-                    trailing = {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null,
-                            tint = c.textTertiary, modifier = Modifier.size(16.dp))
-                    },
-                    onClick = {
-                        LogManager.d("Settings", "导出日志按钮被点击，showExportLogPicker=$showExportLogPicker")
-                        showExportLogPicker = true
-                        LogManager.d("Settings", "showExportLogPicker 已设置为 true")
-                    },
-                    c = c,
-                )
-
-                SDivider(c)
-
-                // 清空日志
-                SRow(
-                    title = "清空日志",
-                    subtitle = "删除今日日志文件和内存记录",
-                    titleColor = RedColor,
-                    leadingIcon = {
-                        SIconBox(RedDim, Icons.Default.Delete, RedColor)
-                    },
-                    onClick = {
-                        LogManager.clearToday()
-                    },
-                    c = c,
-                )
             }
 
             // ── 账号操作 ──────────────────────────────────────
@@ -1467,6 +1041,10 @@ fun AboutDialog(onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .background(c.bgCard, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                // 内容超出屏幕时整体滚动，避免底部「社区」等区块被裁掉后只剩空框
+                .heightIn(max = 600.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1604,64 +1182,6 @@ private fun AboutLinkRow(
     }
 }
 
-// ─── 日志导出工具 ──────────────────────────────────────────────────────────────
-
-/**
- * 将当日日志文件复制到用户选择的目录。
- * 若内存队列有日志但文件不存在，先把内存日志落盘再复制。
- */
-private suspend fun exportLogs(destDir: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    LogManager.d("Settings", "exportLogs 开始执行，目标目录: $destDir")
-    try {
-        LogManager.d("Settings", "正在调用 LogManager.currentLogFile()")
-        val logFile = LogManager.currentLogFile()
-        LogManager.d("Settings", "LogManager.currentLogFile() 返回: $logFile")
-        
-        if (logFile == null) {
-            LogManager.e("Settings", "logFile 为 null，无法导出日志")
-            return@withContext
-        }
-        
-        LogManager.d("Settings", "日志文件路径: ${logFile.absolutePath}")
-        LogManager.d("Settings", "日志文件是否存在: ${logFile.exists()}")
-        
-        // 若文件尚不存在，把内存队列强制写盘
-        if (!logFile.exists()) {
-            LogManager.d("Settings", "日志文件不存在，尝试从内存队列落盘")
-            val entries = LogManager.recent(5000)
-            LogManager.d("Settings", "从内存队列获取到 ${entries.size} 条日志")
-            
-            if (entries.isEmpty()) {
-                LogManager.w("Settings", "内存队列为空，没有日志可导出")
-                return@withContext
-            }
-            
-            LogManager.d("Settings", "创建日志文件目录: ${logFile.parentFile?.absolutePath}")
-            logFile.parentFile?.mkdirs()
-            
-            LogManager.d("Settings", "开始写入日志文件")
-            logFile.bufferedWriter().use { w ->
-                entries.reversed().forEach { e ->
-                    w.write("${e.time} [${e.level.tag}] ${e.tag}: ${e.msg}")
-                    w.newLine()
-                }
-            }
-            LogManager.d("Settings", "日志文件写入完成")
-        }
-        
-        val dest = java.io.File(destDir, logFile.name)
-        LogManager.d("Settings", "目标文件路径: ${dest.absolutePath}")
-        
-        LogManager.d("Settings", "开始复制文件...")
-        logFile.copyTo(dest, overwrite = true)
-        LogManager.i("Settings", "日志已导出到 ${dest.absolutePath}")
-        
-    } catch (e: Exception) {
-        LogManager.e("Settings", "日志导出失败", e)
-    }
-    LogManager.d("Settings", "exportLogs 执行结束")
-}
-
 // ─── 通用子组件 ────────────────────────────────────────────────────────────────
 
 @Composable
@@ -1754,240 +1274,5 @@ private fun hasInstallPermission(context: Context): Boolean {
         context.packageManager.canRequestPackageInstalls()
     } else {
         true
-    }
-}
-
-// ─── 收藏夹导出导入工具函数 ──────────────────────────────────────────────────────
-
-/**
- * 导出收藏夹数据到文件
- */
-private suspend fun exportFavorites(destDir: String, jsonString: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    try {
-        val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
-        val dest = java.io.File(destDir, "gitmob_favorites_$timestamp.json")
-        dest.writeText(jsonString)
-        LogManager.i("Settings", "收藏夹已导出到 ${dest.absolutePath}")
-    } catch (e: Exception) {
-        LogManager.e("Settings", "收藏夹导出失败", e)
-    }
-}
-
-/**
- * 读取导入文件内容
- */
-private suspend fun readImportFile(filePath: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    try {
-        val file = java.io.File(filePath)
-        if (file.exists() && file.extension.lowercase() == "json") {
-            file.readText()
-        } else {
-            LogManager.e("Settings", "无效的文件格式，请选择 JSON 文件")
-            null
-        }
-    } catch (e: Exception) {
-        LogManager.e("Settings", "读取文件失败", e)
-        null
-    }
-}
-
-// ─── 冲突处理弹窗 ──────────────────────────────────────────────────────────────
-
-@Composable
-fun ConflictResolutionDialog(
-    conflicts: List<ImportConflict>,
-    onConfirm: (Map<Int, ConflictResolution>) -> Unit,
-    onDismiss: () -> Unit,
-    c: GmColors
-) {
-    val localResolutions = remember { mutableStateMapOf<Int, ConflictResolution>() }
-    val scrollState = rememberScrollState()
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .background(c.bgCard, RoundedCornerShape(20.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SIconBox(YellowDim, Icons.Default.Warning, Yellow)
-                Column {
-                    Text("发现冲突", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary)
-                    Text("共 ${conflicts.size} 个冲突需要处理", fontSize = 13.sp, color = c.textSecondary)
-                }
-            }
-
-            HorizontalDivider(color = c.border, thickness = 0.5.dp)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .weight(1f, false),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                conflicts.forEachIndexed { idx, conflict ->
-                    ConflictItem(
-                        conflict = conflict,
-                        currentResolution = localResolutions[idx] ?: ConflictResolution.SKIP,
-                        onResolutionChange = { localResolutions[idx] = it },
-                        c = c
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("取消", color = c.textSecondary)
-                }
-                Button(
-                    onClick = { onConfirm(localResolutions.toMap()) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Coral),
-                ) {
-                    Text("确认导入")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ConflictItem(
-    conflict: ImportConflict,
-    currentResolution: ConflictResolution,
-    onResolutionChange: (ConflictResolution) -> Unit,
-    c: GmColors
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.bgItem, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                if (conflict.type == ImportConflictType.GROUP_NAME) Icons.Default.Folder else Icons.Default.Star,
-                null,
-                tint = Yellow,
-                modifier = Modifier.size(18.dp)
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when (conflict.type) {
-                        ImportConflictType.GROUP_NAME -> "分组名称冲突"
-                        ImportConflictType.REPO_EXISTS -> "仓库已存在"
-                    },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = c.textPrimary
-                )
-                Text(
-                    conflict.groupName ?: conflict.repoFullName ?: "",
-                    fontSize = 12.sp,
-                    color = c.textSecondary
-                )
-            }
-        }
-
-        val options = when (conflict.type) {
-            ImportConflictType.GROUP_NAME -> listOf(
-                ConflictResolution.SKIP to "跳过",
-                ConflictResolution.OVERWRITE to "覆盖",
-                ConflictResolution.MERGE to "合并",
-                ConflictResolution.RENAME to "重命名"
-            )
-            ImportConflictType.REPO_EXISTS -> listOf(
-                ConflictResolution.SKIP to "跳过",
-                ConflictResolution.OVERWRITE to "覆盖"
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            options.forEach { (resolution, label) ->
-                FilterChip(
-                    selected = currentResolution == resolution,
-                    onClick = { onResolutionChange(resolution) },
-                    label = { Text(label, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = if (currentResolution == resolution) CoralDim else c.bgItem,
-                        selectedLabelColor = if (currentResolution == resolution) Coral else c.textSecondary,
-                    ),
-                    modifier = Modifier.height(32.dp)
-                )
-            }
-        }
-    }
-}
-
-// ─── 导入结果弹窗 ──────────────────────────────────────────────────────────────
-
-@Composable
-fun ImportResultDialog(
-    result: ImportResult,
-    onDismiss: () -> Unit,
-    c: GmColors
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .background(c.bgCard, RoundedCornerShape(20.dp))
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (result.success) {
-                SIconBox(GreenDim, Icons.Default.CheckCircle, Green)
-                Text("导入成功", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary)
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("新增分组: ${result.importedGroups}", fontSize = 14.sp, color = c.textSecondary)
-                    Text("新增仓库: ${result.importedRepos}", fontSize = 14.sp, color = c.textSecondary)
-                    if (result.conflicts.isNotEmpty()) {
-                        Text("处理冲突: ${result.conflicts.size}", fontSize = 14.sp, color = c.textSecondary)
-                    }
-                }
-            } else {
-                SIconBox(RedDim, Icons.Default.Error, RedColor)
-                Text("导入失败", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = c.textPrimary)
-                Text(result.errorMessage ?: "未知错误", fontSize = 14.sp, color = c.textSecondary)
-            }
-
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Coral),
-            ) {
-                Text("确定")
-            }
-        }
     }
 }

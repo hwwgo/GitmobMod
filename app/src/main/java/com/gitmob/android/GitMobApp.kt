@@ -89,12 +89,8 @@ class GitMobApp : Application() {
         // 1. 最先安装崩溃捕获
         CrashHandler.install(this)
         tokenStorage = TokenStorage(this)
-        // 2. 从 EncryptedPreferences 恢复日志等级
-        appScope.launch {
-            val levelIdx = tokenStorage.logLevel.first()
-            val level = LogLevel.entries.getOrElse(levelIdx) { LogLevel.DEBUG }
-            LogManager.init(this@GitMobApp, level)
-        }
+        // 2. 初始化日志（固定 INFO 级别，不再提供调试选项）
+        LogManager.init(this@GitMobApp, LogLevel.INFO)
         // 3. 初始化 NetworkMonitor
         NetworkMonitor.init(this, appScope) {
             ApiClient.rebuild()

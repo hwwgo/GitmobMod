@@ -29,20 +29,9 @@ class TokenStorage(private val context: Context) {
         const val THEME_MODE    = "theme_mode"
         const val ROOT_ENABLED  = "root_enabled"
         const val BOOKMARKS     = "file_bookmarks_json"
-        const val LOG_LEVEL     = "log_level"
         const val TAB_STEP_BACK = "tab_step_back"
         const val SU_EXEC_MODE  = "su_exec_mode"
         const val SEARCH_HISTORY = "search_history_json"
-    }
-
-    // ── 收藏夹（按账号隔离：key = "favorites_json_{login}"）──────────────────
-    fun favoritesJsonFlow(login: String): Flow<String> = prefs.getStringFlow(
-        "favorites_json_$login",
-        "{\"groups\":[],\"ungrouped\":[]}"
-    ).map { it!! }
-
-    suspend fun saveFavoritesJson(login: String, json: String) {
-        prefs.putString("favorites_json_$login", json)
     }
 
     val accessToken: Flow<String?> = prefs.getStringFlow(Keys.ACCESS_TOKEN)
@@ -60,8 +49,6 @@ class TokenStorage(private val context: Context) {
         .map { ThemeMode.fromInt(it) }
 
     val rootEnabled: Flow<Boolean> = prefs.getBooleanFlow(Keys.ROOT_ENABLED, false)
-
-    val logLevel: Flow<Int> = prefs.getIntFlow(Keys.LOG_LEVEL, 1) // 默认 DEBUG=1
 
     val bookmarksJson: Flow<String> = prefs.getStringFlow(Keys.BOOKMARKS, "[]").map { it!! }
 
@@ -85,10 +72,6 @@ class TokenStorage(private val context: Context) {
 
     suspend fun setRootEnabled(enabled: Boolean) {
         prefs.putBoolean(Keys.ROOT_ENABLED, enabled)
-    }
-
-    suspend fun setLogLevel(level: Int) {
-        prefs.putInt(Keys.LOG_LEVEL, level)
     }
 
     suspend fun saveBookmarksJson(json: String) {

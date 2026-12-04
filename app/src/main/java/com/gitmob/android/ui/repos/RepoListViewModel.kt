@@ -38,7 +38,6 @@ data class RepoListState(
     val userAvatar: String = "",
     val userOrgs: List<GHOrg> = emptyList(),
     val currentContext: OrgContext? = null,
-    val searchQuery: String = "",
     val filterState: RepoFilterState = RepoFilterState(),
     val toast: String? = null,
     val targetUserLogin: String? = null, // 用于查看其他用户的仓库
@@ -58,7 +57,7 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
 
     /** filteredRepos：语言筛选模式下 repos 已是 Search API 结果，只做类型/排序过滤 */
     val filteredRepos = _state.map { s ->
-        filterAndSortRepos(s.repos, s.searchQuery, s.filterState)
+        filterAndSortRepos(s.repos, s.filterState)
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
@@ -383,7 +382,6 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearToast() = _state.update { it.copy(toast = null) }
-    fun setSearch(q: String) = _state.update { it.copy(searchQuery = q) }
     fun setTypeFilter(f: RepoTypeFilter) = _state.update { it.copy(filterState = it.filterState.copy(typeFilter = f)) }
     fun setSortBy(s: RepoSortBy) = _state.update { it.copy(filterState = it.filterState.copy(sortBy = s)) }
 

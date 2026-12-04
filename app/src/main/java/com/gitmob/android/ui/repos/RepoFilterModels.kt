@@ -46,7 +46,6 @@ fun sortRepos(repos: List<GHRepo>, sortBy: RepoSortBy): List<GHRepo> = when (sor
 
 fun filterAndSortRepos(
     repos: List<GHRepo>,
-    searchQuery: String,
     filterState: RepoFilterState,
 ): List<GHRepo> {
     // 有语言筛选时 repos 已经是 Search API 结果（VM 层保证），无需本地语言过滤
@@ -61,13 +60,6 @@ fun filterAndSortRepos(
         RepoTypeFilter.PUBLIC   -> result.filter { !it.private }
         RepoTypeFilter.SOURCE   -> result.filter { !it.fork }
         RepoTypeFilter.TEMPLATE -> result.filter { it.isTemplate }
-    }
-
-    if (searchQuery.isNotEmpty()) {
-        result = result.filter { r ->
-            r.name.contains(searchQuery, ignoreCase = true) ||
-            (r.description?.contains(searchQuery, ignoreCase = true) == true)
-        }
     }
 
     return sortRepos(result, filterState.sortBy)
