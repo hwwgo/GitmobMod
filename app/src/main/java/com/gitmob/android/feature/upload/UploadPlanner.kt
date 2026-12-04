@@ -76,11 +76,15 @@ object UploadPlanner {
         )
     }
 
-    /** 把仓库里未出现在本次计划中的文件补成 MISSING 记录（仅用于展示与删除） */
+    /**
+     * 把仓库里未出现在本次计划中的文件补成 MISSING 记录（仅用于展示与删除）。
+     * @param defaultChecked 是否默认勾选（勾选 = 从仓库删除），由设置项控制，默认关闭
+     */
     fun appendMissingEntries(
         entries: MutableList<UploadEntry>,
         planned: Set<String>,
         snapshot: RepoSnapshot,
+        defaultChecked: Boolean = false,
     ) {
         val missing = snapshot.files.keys
             .filter { it !in planned }
@@ -96,7 +100,7 @@ object UploadPlanner {
                     status = UploadStatus.MISSING,
                     existingSha = info.sha,
                     mode = info.mode,
-                    defaultChecked = false,
+                    defaultChecked = defaultChecked,
                 )
             )
         }

@@ -164,6 +164,7 @@ fun RepoDetailScreen(
                         targetDir = repoBase,
                         snapshot = snapshot,
                         defaultOverwrite = UploadSettings.defaultOverwrite(context),
+                        defaultMissing = UploadSettings.defaultMissing(context),
                         mirrorThreshold = UploadSettings.mirrorThreshold(context),
                     )
                 }
@@ -2374,9 +2375,6 @@ fun FilesTab(
                                 )
                             }
                         }
-                        
-                        if (isDir) Icon(Icons.AutoMirrored.Filled.ArrowForward, null,
-                            tint = c.textTertiary, modifier = Modifier.size(14.dp))
                     }
                 }
             }

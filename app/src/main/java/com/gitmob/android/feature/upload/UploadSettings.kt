@@ -9,6 +9,7 @@ import java.io.File
  *
  * 可调项：
  * - 默认覆盖同名文件（zip 导入时，重名文件是否默认勾选）
+ * - 默认勾选缺失文件（zip 导入时，仓库多出来的文件是否默认勾选为删除）
  * - 镜像覆盖率阈值（zip 覆盖仓库文件低于该比例时禁用镜像，防止误删）
  * - 文件选择器默认打开的目录
  */
@@ -16,6 +17,7 @@ object UploadSettings {
 
     private const val PREFS = "gitmob_upload_settings"
     private const val KEY_OVERWRITE = "default_overwrite"
+    private const val KEY_MISSING = "default_missing"
     private const val KEY_THRESHOLD = "mirror_threshold"
     private const val KEY_PICKER_DIR = "picker_start_dir"
 
@@ -28,6 +30,14 @@ object UploadSettings {
 
     fun setDefaultOverwrite(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_OVERWRITE, value).apply()
+    }
+
+    /** 缺失文件默认是否勾选（勾选 = 从仓库删除），默认关闭，避免误删 */
+    fun defaultMissing(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MISSING, false)
+
+    fun setDefaultMissing(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MISSING, value).apply()
     }
 
     fun mirrorThreshold(context: Context): Int =

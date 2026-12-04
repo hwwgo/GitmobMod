@@ -44,6 +44,7 @@ object ZipImporter {
         targetDir: String,
         snapshot: RepoSnapshot,
         defaultOverwrite: Boolean,
+        defaultMissing: Boolean,
         mirrorThreshold: Int,
     ): UploadPlan {
         val file = File(zipPath)
@@ -172,7 +173,7 @@ object ZipImporter {
             }
             require(entries.isNotEmpty()) { "压缩包里没有可导入的文件" }
 
-            UploadPlanner.appendMissingEntries(entries, planned, snapshot)
+            UploadPlanner.appendMissingEntries(entries, planned, snapshot, defaultMissing)
 
             val tooLargeCount = entries.count { it.status == UploadStatus.TOO_LARGE }
             val mirrorAvailable = snapshot.fileCount > 0 &&
