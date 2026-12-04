@@ -49,6 +49,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
@@ -127,6 +129,9 @@ fun RepoDetailScreen(
     
     var showDeleteFileDialog by remember { mutableStateOf(false) }
     var renameFileNewName by remember { mutableStateOf("") }
+    // 复制 / 移动文件（同一个弹窗，move 决定标题与提交动作）
+    var showCopyMoveDialog by remember { mutableStateOf(false) }
+    var copyMoveIsMove by remember { mutableStateOf(false) }
     
     // 复刻仓库同步状态弹窗
     var showForkSyncDialog by remember { mutableStateOf(false) }
@@ -693,6 +698,16 @@ fun RepoDetailScreen(
                             selectedFileForMenu = content
                             renameFileNewName = content.name
                             showRenameFileDialog = true
+                        },
+                        onFileCopy = { content ->
+                            selectedFileForMenu = content
+                            copyMoveIsMove = false
+                            showCopyMoveDialog = true
+                        },
+                        onFileMove = { content ->
+                            selectedFileForMenu = content
+                            copyMoveIsMove = true
+                            showCopyMoveDialog = true
                         },
                         onFileDelete = { content ->
                             selectedFileForMenu = content
@@ -1499,6 +1514,27 @@ fun RepoDetailScreen(
         )
     }
 
+    if (showCopyMoveDialog && selectedFileForMenu != null) {
+        val target = selectedFileForMenu!!
+        FileCopyMoveDialog(
+            c = c,
+            owner = owner,
+            repo = repoName,
+            branch = state.currentBranch,
+            filePath = target.path,
+            move = copyMoveIsMove,
+            onConfirm = { targetPath ->
+                showCopyMoveDialog = false
+                vm.copyOrMoveFile(
+                    path = target.path,
+                    targetPath = targetPath,
+                    move = copyMoveIsMove,
+                )
+            },
+            onDismiss = { showCopyMoveDialog = false },
+        )
+    }
+
     if (showRenameFileDialog && selectedFileForMenu != null) {
         var newName by remember { mutableStateOf(renameFileNewName) }
         var commitMsg by remember { mutableStateOf("Rename ${selectedFileForMenu!!.name} to ${renameFileNewName}") }
@@ -2162,6 +2198,8 @@ fun FilesTab(
     onShare: () -> Unit = {},
     onAddFile: () -> Unit = {},
     onFileRename: (GHContent) -> Unit = {},
+    onFileCopy: (GHContent) -> Unit = {},
+    onFileMove: (GHContent) -> Unit = {},
     onFileDelete: (GHContent) -> Unit = {},
     onFileShare: (GHContent) -> Unit = {},
     onFileHistory: (GHContent) -> Unit = {},
@@ -2324,6 +2362,44 @@ fun FilesTab(
                                             onFileRename(content)
                                         },
                                     )
+                                }
+                                if (!isDir && !isSubmodule) {
+                                    PermissionRequired(permission = permission, requireWrite = true, isArchived = isArchived) {
+                                        ArchivedAwareDropdownMenuItem(
+                                            text = { Text("复制到…", fontSize = 13.sp) },
+                                            isArchived = isArchived,
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.ContentCopy,
+                                                    null,
+                                                    tint = c.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onFileCopy(content)
+                                            },
+                                        )
+                                    }
+                                    PermissionRequired(permission = permission, requireWrite = true, isArchived = isArchived) {
+                                        ArchivedAwareDropdownMenuItem(
+                                            text = { Text("移动到…", fontSize = 13.sp) },
+                                            isArchived = isArchived,
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.DriveFileMove,
+                                                    null,
+                                                    tint = c.textSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onFileMove(content)
+                                            },
+                                        )
+                                    }
                                 }
                                 PermissionRequired(permission = permission, requireWrite = true, isArchived = isArchived) {
                                     ArchivedAwareDropdownMenuItem(

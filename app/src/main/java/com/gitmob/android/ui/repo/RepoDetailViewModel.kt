@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import com.gitmob.android.feature.upload.UploadEntry
 import com.gitmob.android.feature.upload.UploadExecutor
 import com.gitmob.android.feature.upload.UploadStage
+import com.gitmob.android.feature.upload.RepoSnapshotLoader
 import com.gitmob.android.feature.upload.UploadStatus
 
 class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(app) {
@@ -2124,6 +2125,55 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
             onSuccess()
         } catch (e: Exception) {
             _state.update { it.copy(toast = "重命名失败：${e.message}") }
+        }
+    }
+
+    /**
+     * 复制 / 移动仓库内的单个文件（同一个 commit 完成）。
+     *
+     * 走的还是 Git Tree 路径，但直接复用原文件的 blob sha —— 不需要下载再上传内容：
+     * - 复制：新路径指向旧 blob
+     * - 移动：新路径指向旧 blob，同时把旧路径标记为删除
+     *
+     * 目标目录不存在时，tree 提交会自动补齐层级（等同于新建文件夹）。
+     */
+    fun copyOrMoveFile(
+        path: String,
+        targetPath: String,
+        move: Boolean,
+        onSuccess: () -> Unit = {},
+    ) = viewModelScope.launch {
+        val action = if (move) "移动" else "复制"
+        val branch = _state.value.currentBranch
+        try {
+            val snapshot = RepoSnapshotLoader.load(owner, currentRepoName, branch)
+            if (snapshot.headSha.isBlank()) throw IllegalStateException("仓库还是空的")
+            val file = snapshot.file(path) ?: throw IllegalStateException("仓库里找不到这个文件")
+            if (snapshot.file(targetPath) != null) throw IllegalStateException("目标位置已存在同名文件")
+
+            UploadExecutor.execute(
+                owner = owner,
+                repo = currentRepoName,
+                branch = branch,
+                parentSha = snapshot.headSha,
+                items = listOf(
+                    UploadExecutor.Item(
+                        repoPath = targetPath,
+                        localPath = null,
+                        existingSha = file.sha,
+                        mode = file.mode,
+                    )
+                ),
+                replaceAll = false,
+                message = if (move) "移动 $path → $targetPath" else "复制 $path → $targetPath",
+                deletePaths = if (move) listOf(path) else emptyList(),
+                onStage = { _, _, _, _ -> },
+            )
+            loadContents(_state.value.currentPath, forceRefresh = true)
+            _state.update { it.copy(toast = "已${action}到 $targetPath") }
+            onSuccess()
+        } catch (e: Exception) {
+            _state.update { it.copy(toast = "${action}失败：${e.message}") }
         }
     }
 
