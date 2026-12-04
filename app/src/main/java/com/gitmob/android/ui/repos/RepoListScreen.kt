@@ -220,8 +220,14 @@ fun RepoListScreen(
                         }
                         val titleText = when {
                             isViewingOtherUser && state.viewMode == ViewMode.STARRED -> "${state.targetUserLogin} 的星标"
-                            isViewingOtherUser -> state.currentContext?.login ?: state.targetUserLogin ?: "GitMob"
-                            else -> state.currentContext?.login ?: "GitMob"
+                            // 未加载完组织上下文时，先用登录用户名兜底，避免顶部一直显示 "GitMob"
+                            isViewingOtherUser -> state.currentContext?.login
+                                ?: state.targetUserLogin?.takeIf { it.isNotBlank() }
+                                ?: state.userLogin.takeIf { it.isNotBlank() }
+                                ?: "GitMob"
+                            else -> state.currentContext?.login?.takeIf { it.isNotBlank() }
+                                ?: state.userLogin.takeIf { it.isNotBlank() }
+                                ?: "GitMob"
                         }
                         Text(
                             text = titleText,
@@ -270,6 +276,7 @@ fun RepoListScreen(
                             }
                         }
                     }
+                    // 刷新交给下拉手势（PullToRefreshBox），这里只在加载时显示进度圈
                     if (state.loading || starState.reposLoading) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(
@@ -277,16 +284,6 @@ fun RepoListScreen(
                                 strokeWidth = 2.dp,
                                 color = Coral
                             )
-                        }
-                    } else {
-                        IconButton(onClick = { 
-                            if (starState.starModeActive) {
-                                starVm.loadStarredRepos(force = true)
-                            } else {
-                                vm.loadRepos(forceRefresh = true)
-                            }
-                        }) {
-                            Icon(Icons.Default.Refresh, null, tint = c.textSecondary)
                         }
                     }
                 },
@@ -302,15 +299,6 @@ fun RepoListScreen(
                         Text(it)
                     }
                 }
-            }
-        },
-        floatingActionButton = {
-            if (listPermission.canManageRepos) {
-                FloatingActionButton(
-                    onClick = onCreateRepo,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) { Icon(Icons.Default.Add, "创建仓库") }
             }
         },
     ) { padding ->
@@ -805,54 +793,17 @@ fun SwipeableRepoCard(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
-    val dismissState = rememberSwipeToDismissBoxState()
-    val scope = rememberCoroutineScope()
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart && canManage) {
-                showDeleteDialog = true
-            }
-            scope.launch { dismissState.reset() }
-        },
-        backgroundContent = {
-            // 无管理权限时不显示删除背景
-            if (!canManage) return@SwipeToDismissBox
-            val color by animateColorAsState(
-                if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) RedColor else c.border,
-                label = "swipe_bg",
-            )
-            // 注释：背景层必须比卡片更“内收”（padding + 更大的圆角半径），
-            // 否则卡片 18dp 圆角与背景 14dp 圆角的差集会在四个角露出浅色月牙边
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(1.dp)
-                    .background(color, RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(end = 20.dp),
-                ) {
-                    Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Text("删除", fontSize = 11.sp, color = Color.White, modifier = Modifier.padding(top = 3.dp))
-                }
-            }
-        },
-    ) {
-        RepoCardContent(
-            repo = repo, onClick = onClick,
-            onRename = if (canManage) { { showRenameDialog = true } } else null,
-            onEdit   = if (canManage) { { showEditDialog = true } } else null,
-            onArchive = if (canManage) onArchive else null,
-            onUnarchive = if (canManage) onUnarchive else null,
-            c = c,
-            onForkedRepoClick = onForkedRepoClick,
-        )
-    }
+    // 不再支持左滑删除：删除入口收进卡片右上角「⋮」菜单，避免误触
+    RepoCardContent(
+        repo = repo, onClick = onClick,
+        onRename = if (canManage) { { showRenameDialog = true } } else null,
+        onEdit   = if (canManage) { { showEditDialog = true } } else null,
+        onDelete = if (canManage) { { showDeleteDialog = true } } else null,
+        onArchive = if (canManage) onArchive else null,
+        onUnarchive = if (canManage) onUnarchive else null,
+        c = c,
+        onForkedRepoClick = onForkedRepoClick,
+    )
 
     if (showDeleteDialog) {
         DeleteRepoDialog(
@@ -888,6 +839,7 @@ private fun RepoCardContent(
     onClick: () -> Unit,
     onRename: (() -> Unit)?,
     onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)? = null,
     onArchive: (() -> Unit)?,
     onUnarchive: (() -> Unit)?,
     c: GmColors,
@@ -1019,6 +971,18 @@ private fun RepoCardContent(
                             showMenu = false
                         },
                     )
+                    if (onDelete != null) {
+                        HorizontalDivider(
+                            color = c.border,
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除仓库", fontSize = 14.sp, color = RedColor) },
+                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = RedColor, modifier = Modifier.size(16.dp)) },
+                            onClick = { showMenu = false; onDelete() },
+                        )
+                    }
                 }
             }
         }

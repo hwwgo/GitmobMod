@@ -685,7 +685,7 @@ fun SettingsScreen(
                     SIconBox(
                         color = if (rootEnabled) Color(0x25FF6B00) else c.bgItem,
                         icon = Icons.Default.Security,
-                        tint = if (rootEnabled) Color(0xFF8B7CF6) else c.textTertiary,
+                        tint = if (rootEnabled) BlueColor else c.textTertiary,
                     )
                     Column(Modifier.weight(1f)) {
                         Text("Root 模式", fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
@@ -696,14 +696,14 @@ fun SettingsScreen(
                         )
                     }
                     if (rootChecking) {
-                        CircularProgressIndicator(color = Color(0xFF8B7CF6),
+                        CircularProgressIndicator(color = BlueColor,
                             modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         Switch(
                             checked = rootEnabled, onCheckedChange = ::handleRootToggle,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF8B7CF6),
+                                checkedTrackColor = BlueColor,
                                 uncheckedThumbColor = c.textTertiary,
                                 uncheckedTrackColor = c.bgItem,
                             ),

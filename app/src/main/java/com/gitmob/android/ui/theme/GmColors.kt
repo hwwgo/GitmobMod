@@ -4,7 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** 动态主题色系——随浅/深模式切换，通过 LocalGmColors 提供给所有屏幕（蓝紫 Material 3） */
+/** 动态主题色系——随浅/深模式切换，通过 LocalGmColors 提供给所有屏幕（偏蓝的蓝紫 Material 3） */
 @Stable
 data class GmColors(
     val bgDeep: Color,
@@ -20,28 +20,28 @@ data class GmColors(
 )
 
 val darkGmColors = GmColors(
-    bgDeep      = Color(0xFF0F0D1A),
-    bgCard      = Color(0xFF171427),
-    bgItem      = Color(0xFF211D33),
-    bgActive    = Color(0xFF2B2640),
-    border      = Color(0xFF38324F),
-    border2     = Color(0xFF4C4568),
-    textPrimary   = Color(0xFFECE9F7),
-    textSecondary = Color(0xFFBDB7D4),
-    textTertiary  = Color(0xFF8B85A6),
+    bgDeep      = Color(0xFF0B0F1A),
+    bgCard      = Color(0xFF121725),
+    bgItem      = Color(0xFF1A2133),
+    bgActive    = Color(0xFF232D45),
+    border      = Color(0xFF2C3849),
+    border2     = Color(0xFF3E4E66),
+    textPrimary   = Color(0xFFE9EEF9),
+    textSecondary = Color(0xFFB5C1D4),
+    textTertiary  = Color(0xFF8593A8),
     isDark        = true,
 )
 
 val lightGmColors = GmColors(
-    bgDeep      = Color(0xFFF7F5FE),
+    bgDeep      = Color(0xFFF5F8FE),
     bgCard      = Color(0xFFFFFFFF),
-    bgItem      = Color(0xFFF1EDFC),
-    bgActive    = Color(0xFFE7E1F8),
-    border      = Color(0xFFDDD6F0),
-    border2     = Color(0xFFC6BEE0),
-    textPrimary   = Color(0xFF1B1826),
-    textSecondary = Color(0xFF4B4562),
-    textTertiary  = Color(0xFF7A7492),
+    bgItem      = Color(0xFFEDF3FC),
+    bgActive    = Color(0xFFE2EAF8),
+    border      = Color(0xFFD7E1EF),
+    border2     = Color(0xFFC0CDE2),
+    textPrimary   = Color(0xFF151A24),
+    textSecondary = Color(0xFF46536A),
+    textTertiary  = Color(0xFF74839B),
     isDark        = false,
 )
 

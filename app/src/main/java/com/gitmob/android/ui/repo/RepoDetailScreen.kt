@@ -768,9 +768,6 @@ fun RepoDetailScreen(
                         onAddFile = {
                             showCreateFileTypeMenu = true
                         },
-                        onHistory = {
-                            vm.setTab(1)
-                        },
                         onFileRename = { content ->
                             selectedFileForMenu = content
                             renameFileNewName = content.name
@@ -2314,7 +2311,6 @@ fun FilesTab(
     onUpload: () -> Unit = {},
     onShare: () -> Unit = {},
     onAddFile: () -> Unit = {},
-    onHistory: () -> Unit = {},
     onFileRename: (GHContent) -> Unit = {},
     onFileDelete: (GHContent) -> Unit = {},
     onFileShare: (GHContent) -> Unit = {},
@@ -2391,17 +2387,6 @@ fun FilesTab(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                        IconButton(
-                            onClick = onHistory,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.History,
-                                contentDescription = "历史记录",
-                                tint = c.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }
