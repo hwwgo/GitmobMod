@@ -156,11 +156,12 @@ fun UploadReviewSheetV2(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 顺序与文件列表一致：新增 → 覆盖 → 删除 → 无变化
                     SummaryChip("新增", plan.newCount, Green)
                     SummaryChip("覆盖", plan.modifiedCount, Coral)
-                    SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
                     if (plan.missingCount > 0) SummaryChip("缺失", plan.missingCount, DANGER)
                     if (plan.tooLargeCount > 0) SummaryChip("超限", plan.tooLargeCount, DANGER)
+                    SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
                 }
                 plan.zip?.let { zip ->
                     Spacer(Modifier.height(8.dp))
@@ -432,11 +433,11 @@ private fun WarningLine(text: String, c: GmColors) {
 }
 
 private fun statusOrder(status: UploadStatus): Int = when (status) {
-    UploadStatus.MODIFIED -> 0
-    UploadStatus.NEW -> 1
-    UploadStatus.UNCHANGED -> 2
-    UploadStatus.MISSING -> 3
-    UploadStatus.TOO_LARGE -> 4
+    UploadStatus.NEW -> 0        // 新增：最上面
+    UploadStatus.MODIFIED -> 1   // 覆盖：第二
+    UploadStatus.MISSING -> 2    // 删除/缺失：第三
+    UploadStatus.TOO_LARGE -> 3  // 超限：需要关注，但排在删除之后
+    UploadStatus.UNCHANGED -> 4  // 无变化：最底下
 }
 
 private fun statusLabel(status: UploadStatus, replaceAll: Boolean): String = when (status) {

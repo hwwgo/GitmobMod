@@ -87,17 +87,62 @@ private fun formatSize(bytes: Long) = when {
     else                  -> "${bytes / 1024 / 1024}MB"
 }
 
+/**
+ * 最后修改时间：
+ * 今天 → 「今天 08:12」；今年 → 「12-04 08:12」；更早 → 「2025-12-04」
+ * 取不到时间（0）时返回空串，调用方直接不渲染这一列。
+ */
+private fun formatModifiedTime(millis: Long): String {
+    if (millis <= 0L) return ""
+    val date = java.util.Date(millis)
+    val then = java.util.Calendar.getInstance().apply { time = date }
+    val now  = java.util.Calendar.getInstance()
+    val sameYear = then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)
+    val sameDay  = sameYear && then.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
+    val pattern = when {
+        sameDay  -> "今天 HH:mm"
+        sameYear -> "MM-dd HH:mm"
+        else     -> "yyyy-MM-dd"
+    }
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(date)
+}
+
 /** root 列目录：`ls -1Ap` 目录名带 `/` 后缀 */
 private suspend fun listViaRoot(path: String, detectGitRepos: Boolean = true): List<FileEntry> {
     // 单引号包裹路径，转义内嵌单引号，防含空格/特殊字符路径出错
     val escapedPath = path.replace("'", "'\\''")
     val lines = RootManager.exec("ls -1Ap --color=never '$escapedPath' 2>/dev/null")
+
+    // 大小 / 修改时间：一次 stat 批量取（参数统一加 "./" 前缀，避免文件名以 - 开头被当成选项）
+    // 取不到就保持 0，界面上不显示，不影响原有的列目录逻辑
+    val metaByName: Map<String, Pair<Long, Long>> = try {
+        RootManager.execSilent(
+            "cd '$escapedPath' && stat -c '%s|%Y|%n' ./* ./.[!.]* 2>/dev/null"
+        ).mapNotNull { line ->
+            val i1 = line.indexOf('|')
+            val i2 = if (i1 >= 0) line.indexOf('|', i1 + 1) else -1
+            if (i1 <= 0 || i2 <= i1) return@mapNotNull null
+            val size  = line.substring(0, i1).toLongOrNull() ?: return@mapNotNull null
+            val mtime = line.substring(i1 + 1, i2).toLongOrNull() ?: return@mapNotNull null
+            val name  = line.substring(i2 + 1).removePrefix("./")
+            name to (size to mtime * 1000L)
+        }.toMap()
+    } catch (_: Exception) { emptyMap() }
+
     val entries = lines.filter { it.isNotBlank() }.mapNotNull { raw ->
         val isDir = raw.endsWith("/")
         val name = raw.trimEnd('/')
         if (name.isEmpty() || name == "." || name == "..") return@mapNotNull null
         val fullPath = if (path.endsWith("/")) "$path$name" else "$path/$name"
-        FileEntry(path = fullPath, name = name, isDir = isDir, isGitRepo = false, size = 0L, lastModified = 0L)
+        val meta = metaByName[name]
+        FileEntry(
+            path = fullPath,
+            name = name,
+            isDir = isDir,
+            isGitRepo = false,
+            size = if (isDir) 0L else (meta?.first ?: 0L),
+            lastModified = meta?.second ?: 0L,
+        )
     }
 
     if (!detectGitRepos) return entries
@@ -1325,10 +1370,19 @@ private fun FileEntryRow(
             when {
                 entry.isGitRepo -> Text("Git 仓库", fontSize = 10.sp, color = Green,
                     modifier = Modifier.padding(top = 1.dp))
-                !entry.isDir && entry.size > 0 ->
-                    Text(formatSize(entry.size), fontSize = 10.sp, color = textTertiary)
                 entry.name == ".." -> Text("返回上级", fontSize = 10.sp, color = textTertiary)
+                !entry.isDir -> Text(formatSize(entry.size), fontSize = 10.sp, color = textTertiary)
+                // 目录不占空间，副标题留空；大小未知（Root 下取不到）也不显示「0B」
+                else -> Unit
             }
+        }
+        // 最后一列：最后修改时间（文件 / 目录都显示，取不到时间就不占位）
+        val modifiedText = if (entry.name == "..") "" else formatModifiedTime(entry.lastModified)
+        if (modifiedText.isNotEmpty()) {
+            Text(
+                modifiedText, fontSize = 10.sp, color = textTertiary,
+                fontFamily = FontFamily.Monospace, maxLines = 1,
+            )
         }
         if (entry.isDir && entry.name != "..") {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null,
