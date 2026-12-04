@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
@@ -258,28 +259,59 @@ fun RepoDetailScreen(
                     Column {
                         state.repo?.let { repo ->
                             Text(repo.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = c.textPrimary)
-                            val isOwnRepo = repo.owner.login == state.userLogin
-                            if (repo.fork && repo.parent != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.clickable {
-                                        onForkedRepoClick?.invoke(repo.parent.owner.login, repo.parent.name)
-                                    }
-                                ) {
+                            // 第二行：所有者 · 星标 · 复刻 · 语言
+                            // 这些原本占着仓库信息卡的一整行，上移后正文多出约 30dp
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                val isOwnRepo = repo.owner.login == state.userLogin
+                                if (repo.fork && repo.parent != null) {
                                     Text(
                                         text = repo.parent.fullName,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         color = BlueColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .clickable {
+                                                onForkedRepoClick?.invoke(repo.parent.owner.login, repo.parent.name)
+                                            },
+                                    )
+                                } else {
+                                    // 始终显示 owner，点击进入主页（包括自己的仓库也可以点）
+                                    Text(
+                                        text = repo.owner.login,
+                                        fontSize = 11.sp,
+                                        color = if (isOwnRepo) c.textTertiary else BlueColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .then(
+                                                if (onOwnerClick != null) {
+                                                    Modifier.clickable { onOwnerClick.invoke(repo.owner.login) }
+                                                } else Modifier
+                                            ),
                                     )
                                 }
-                            } else {
-                                // 始终显示 owner，点击进入主页（包括自己的仓库也可以点）
-                                Text(
-                                    repo.owner.login, fontSize = 12.sp,
-                                    color = if (isOwnRepo) c.textTertiary else BlueColor,
-                                    modifier = if (onOwnerClick != null) Modifier.clickable { onOwnerClick.invoke(repo.owner.login) } else Modifier,
-                                )
+                                StatItem(Icons.Default.Star, "${repo.stars}", Yellow) { vm.showStargazersSheet() }
+                                StatItem(Icons.Default.Share, "${repo.forks}", c.textSecondary) { vm.showForksSheet() }
+                                repo.language?.takeIf { it.isNotBlank() }?.let { lang ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(6.dp)
+                                                .background(BlueColor, RoundedCornerShape(50))
+                                        )
+                                        Text(lang, fontSize = 11.sp, color = c.textTertiary, maxLines = 1)
+                                    }
+                                }
                             }
                         } ?: Text(vm.state.value.currentRepoName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = c.textPrimary)
                     }
@@ -547,78 +579,76 @@ fun RepoDetailScreen(
         val repo = state.repo ?: return@Scaffold
 
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // 仓库信息卡
-            Column(
-                modifier = Modifier.fillMaxWidth().background(c.bgCard)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                if (!repo.description.isNullOrBlank()) {
-                    CollapsibleText(
-                        text = repo.description,
-                        maxLines = 2,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        color = c.textSecondary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-                val homepageUrl = repo.homepage?.takeIf { it.isNotBlank() && it != "null" }
-                if (!homepageUrl.isNullOrBlank()) {
-                    val urlToOpen = remember(homepageUrl) {
-                        val url = homepageUrl
-                        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                            "https://$url"
-                        } else {
-                            url
+            // 仓库信息卡：状态徽章 / 描述 / 主页 / 话题
+            // 星标数、复刻数、语言已上移到顶栏第二行
+            val homepageUrl = repo.homepage?.takeIf { it.isNotBlank() && it != "null" }
+            val hasBadges = repo.private || repo.archived == true
+            val hasHeaderInfo = hasBadges || !repo.description.isNullOrBlank() ||
+                homepageUrl != null || repo.topics.isNotEmpty()
+            if (hasHeaderInfo) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().background(c.bgCard)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    if (hasBadges) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (repo.private) GmBadge("私有", RedDim, RedColor)
+                            if (repo.archived == true) GmBadge("已归档", CoralDim, Coral)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    if (!repo.description.isNullOrBlank()) {
+                        CollapsibleText(
+                            text = repo.description,
+                            maxLines = 2,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = c.textSecondary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    if (homepageUrl != null) {
+                        val urlToOpen = remember(homepageUrl) {
+                            val url = homepageUrl
+                            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                                "https://$url"
+                            } else {
+                                url
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.clickable {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToOpen))
+                                context.startActivity(intent)
+                            }
+                        ) {
+                            Icon(Icons.Default.Link, null, tint = BlueColor, modifier = Modifier.size(14.dp))
+                            Text(homepageUrl, fontSize = 12.sp, color = BlueColor)
                         }
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.clickable {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToOpen))
-                            context.startActivity(intent)
-                        }
-                    ) {
-                        Icon(Icons.Default.Link, null, tint = BlueColor, modifier = Modifier.size(14.dp))
-                        Text(homepageUrl, fontSize = 12.sp, color = BlueColor)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatItem(Icons.Default.Star, "${repo.stars}", Yellow, onClick = { vm.showStargazersSheet() })
-                    StatItem(Icons.Default.Share, "${repo.forks}", c.textSecondary, onClick = { vm.showForksSheet() })
-
-                    Spacer(Modifier.weight(1f))
-                    
-                    if (!repo.language.isNullOrBlank()) {
-                        Text(repo.language, fontSize = 11.sp, color = c.textTertiary,
-                            modifier = Modifier.background(c.bgItem, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp))
-                    }
-                    
-                    if (repo.private) GmBadge("私有", RedDim, RedColor)
-                    
-                    if (repo.archived == true) GmBadge("已归档", CoralDim, Coral)
-                }
-                
-                if (repo.topics.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
-                    ) {
-                        repo.topics.forEach { topic ->
-                            Text(
-                                text = topic,
-                                fontSize = 10.sp,
-                                color = c.textTertiary,
-                                modifier = Modifier
-                                    .background(BlueDim, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                maxLines = 1
-                            )
+                    if (repo.topics.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            repo.topics.forEach { topic ->
+                                Text(
+                                    text = topic,
+                                    fontSize = 10.sp,
+                                    color = c.textTertiary,
+                                    modifier = Modifier
+                                        .background(BlueDim, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -2148,24 +2178,22 @@ fun RepoDetailScreen(
 
 @Composable
 private fun StatItem(
-    icon: ImageVector, 
-    text: String, 
+    icon: ImageVector,
+    text: String,
     tint: Color,
     onClick: (() -> Unit)? = null
 ) {
     Row(
-        verticalAlignment = Alignment.CenterVertically, 
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = if (onClick != null) {
-            Modifier
-                .clickable(onClick = onClick)
-                .padding(vertical = 4.dp, horizontal = 8.dp)
+            Modifier.clickable(onClick = onClick).padding(vertical = 2.dp, horizontal = 2.dp)
         } else {
             Modifier
         }
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
-        Text(text, fontSize = 13.sp, color = LocalGmColors.current.textSecondary)
+        Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
+        Text(text, fontSize = 11.sp, color = LocalGmColors.current.textSecondary)
     }
 }
 

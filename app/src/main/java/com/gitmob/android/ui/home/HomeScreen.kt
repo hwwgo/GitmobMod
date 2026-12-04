@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,11 +37,7 @@ import com.gitmob.android.api.GHUser
 import com.gitmob.android.ui.common.GmDivider
 import com.gitmob.android.ui.common.LoadingBox
 import com.gitmob.android.ui.theme.*
-import com.gitmob.android.ui.update.UpdateDialog
-import com.gitmob.android.GitMobApp
-import com.gitmob.android.util.GmDownloadManager
 import com.gitmob.android.util.LogManager
-import com.gitmob.android.util.UpdateManager
 
 @Composable
 fun HomeScreen(
@@ -68,51 +63,6 @@ fun HomeScreen(
         } else {
             vm.load()
         }
-    }
-
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var latestRelease by remember { mutableStateOf<UpdateManager.Release?>(null) }
-    val scope = rememberCoroutineScope()
-
-    val app = ctx.applicationContext as GitMobApp
-    val pendingUpdate by app.pendingUpdate.collectAsState(initial = null)
-
-    fun downloadAndInstall(release: UpdateManager.Release) {
-        val apkUrl = release.apkUrl ?: return
-        LogManager.i("Home", "开始下载更新: ${release.tagName}")
-        GmDownloadManager.download(
-            ctx = ctx,
-            url = apkUrl,
-            filename = "gitmob-${release.tagName}.apk"
-        )
-    }
-
-    LaunchedEffect(pendingUpdate) {
-        if (targetUserLogin == null && pendingUpdate != null && UpdateManager.shouldShowUpdateDialog(ctx, pendingUpdate!!)) {
-            LogManager.i("Home", "显示更新弹窗: ${pendingUpdate!!.tagName}")
-            latestRelease = pendingUpdate
-            showUpdateDialog = true
-        }
-    }
-
-    if (showUpdateDialog && latestRelease != null) {
-        UpdateDialog(
-            release = latestRelease!!,
-            onDismiss = {
-                showUpdateDialog = false
-                app.markUpdateShown()
-            },
-            onIgnore = {
-                UpdateManager.ignoreVersion(ctx, latestRelease!!.tagName)
-                showUpdateDialog = false
-                app.markUpdateShown()
-            },
-            onUpdate = {
-                showUpdateDialog = false
-                app.markUpdateShown()
-                downloadAndInstall(latestRelease!!)
-            }
-        )
     }
 
     Scaffold(

@@ -151,7 +151,7 @@ fun UploadSourceSheet(
 
             UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，走原版上传逻辑", c, onPickFiles)
             UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，走原版上传逻辑", c, onPickFolder)
-            UploadOptionRow(Icons.Default.Archive, Green, "上传 ZIP 仓库", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
+            UploadOptionRow(Icons.Default.Archive, Green, "上传仓库 ZIP 包", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
 
             Text(
                 "只有 ZIP 入口支持覆盖、镜像与清空；文件和文件夹保持原版行为。",

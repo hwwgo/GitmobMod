@@ -15,10 +15,6 @@ import com.gitmob.android.util.CrashHandler
 import com.gitmob.android.util.LogManager
 import com.gitmob.android.util.LogLevel
 import com.gitmob.android.util.NetworkMonitor
-import com.gitmob.android.util.UpdateManager
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,47 +34,6 @@ class GitMobApp : Application() {
     val rootReady: CompletableDeferred<Boolean> = CompletableDeferred()
 
     private var isFirstLaunch = true
-
-    /** 更新检测结果 */
-    private val _pendingUpdate = MutableStateFlow<UpdateManager.Release?>(null)
-    val pendingUpdate: StateFlow<UpdateManager.Release?> = _pendingUpdate.asStateFlow()
-
-    /** 是否已检测过更新 */
-    private var updateChecked = false
-
-    /** 标记已显示更新弹窗 */
-    fun markUpdateShown() {
-        _pendingUpdate.value = null
-    }
-
-    /**
-     * 检测应用更新
-     * 只在用户已登录时调用
-     */
-    fun checkForUpdate() {
-        appScope.launch {
-            val token = tokenStorage.accessToken.first()
-            if (token.isNullOrBlank()) {
-                LogManager.d("App", "未登录，跳过更新检测")
-                return@launch
-            }
-
-            if (!updateChecked) {
-                updateChecked = true
-                LogManager.d("App", "开始检测更新...")
-                UpdateManager.checkForUpdate(token).onSuccess { release ->
-                    if (release != null) {
-                        LogManager.i("App", "检测到新版本: ${release.tagName}")
-                        _pendingUpdate.value = release
-                    } else {
-                        LogManager.i("App", "未检测到新版本")
-                    }
-                }.onFailure { e ->
-                    LogManager.e("App", "检测更新失败", e)
-                }
-            }
-        }
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -150,13 +105,6 @@ class GitMobApp : Application() {
                 LogManager.i("App", "OkHttp 客户端已重建（从后台进入前台）")
             }
         })
-        // 8. 如果已登录，启动时检测更新
-        appScope.launch {
-            val token = tokenStorage.accessToken.first()
-            if (!token.isNullOrBlank()) {
-                checkForUpdate()
-            }
-        }
         LogManager.i("App", "GitMob 启动")
     }
 

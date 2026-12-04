@@ -1,7 +1,6 @@
 package com.gitmob.android.ui.repo
 
 import android.app.Application
-import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle

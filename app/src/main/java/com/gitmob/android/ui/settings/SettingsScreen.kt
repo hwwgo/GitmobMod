@@ -43,10 +43,7 @@ import com.gitmob.android.auth.RootManager
 import com.gitmob.android.auth.ThemeMode
 import com.gitmob.android.auth.TokenStorage
 import com.gitmob.android.ui.theme.*
-import com.gitmob.android.ui.update.UpdateDialog
-import com.gitmob.android.util.GmDownloadManager
 import com.gitmob.android.util.LogManager
-import com.gitmob.android.util.UpdateManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.material3.HorizontalDivider
@@ -102,9 +99,6 @@ fun SettingsScreen(
     var showAbout by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showRevokeDialog by remember { mutableStateOf(false) }
-    var showUpdateDialog by remember { mutableStateOf(false) }
-    var checkingForUpdate by remember { mutableStateOf(false) }
-    var latestRelease by remember { mutableStateOf<UpdateManager.Release?>(null) }
 
     // Token显示相关
     var showTokenDialog by remember { mutableStateOf(false) }
@@ -198,56 +192,8 @@ fun SettingsScreen(
         }
     }
 
-    fun checkForUpdate() {
-        scope.launch {
-            checkingForUpdate = true
-            LogManager.d("Settings", "开始检测更新...")
-            val token = com.gitmob.android.GitMobApp.instance.tokenStorage.accessToken.first()
-            val result = UpdateManager.checkForUpdate(token)
-            checkingForUpdate = false
-            result.onSuccess { release ->
-                if (release != null) {
-                    latestRelease = release
-                    showUpdateDialog = true
-                    LogManager.i("Settings", "检测到新版本: ${release.tagName}")
-                } else {
-                    LogManager.i("Settings", "当前已是最新版本")
-                    rootCheckMsg = "✓ 当前已是最新版本 (v${BuildConfig.VERSION_NAME})"
-                }
-            }.onFailure { e ->
-                LogManager.e("Settings", "检测更新失败", e)
-                rootCheckMsg = "✗ 检测更新失败: ${e.message}"
-            }
-        }
-    }
-
-    fun downloadAndInstall(release: UpdateManager.Release) {
-        val apkUrl = release.apkUrl ?: return
-        LogManager.i("Settings", "开始下载更新: ${release.tagName}")
-        GmDownloadManager.download(
-            ctx = context,
-            url = apkUrl,
-            filename = "gitmob-${release.tagName}.apk"
-        )
-    }
-
     if (showAbout) {
         AboutDialog(onDismiss = { showAbout = false })
-    }
-
-    if (showUpdateDialog && latestRelease != null) {
-        UpdateDialog(
-            release = latestRelease!!,
-            onDismiss = { showUpdateDialog = false },
-            onIgnore = {
-                UpdateManager.ignoreVersion(context, latestRelease!!.tagName)
-                showUpdateDialog = false
-            },
-            onUpdate = {
-                showUpdateDialog = false
-                downloadAndInstall(latestRelease!!)
-            }
-        )
     }
 
     Scaffold(
@@ -481,27 +427,6 @@ fun SettingsScreen(
             // ── 高级 ──────────────────────────────────────────
             SLabel("高级", c)
             SCard(c) {
-
-                // 检测更新
-                SRow(
-                    title = "检测更新",
-                    subtitle = "自定义构建 · 已关闭更新检测",
-                    leadingIcon = {
-                        SIconBox(CoralDim, Icons.Default.SystemUpdate, Coral)
-                    },
-                    trailing = {
-                        if (checkingForUpdate) {
-                            CircularProgressIndicator(color = Coral,
-                                modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("已关闭", fontSize = 12.sp, color = c.textTertiary, fontWeight = FontWeight.SemiBold)
-                        }
-                    },
-                    onClick = { },
-                    c = c,
-                )
-
-                SDivider(c)
 
                 // Root 开关
                 Row(

@@ -9,8 +9,8 @@
 
 产物：本次 Run 页面底部的 **Artifacts → gitmobmod-apk**。
 
-> ⚠️ 不要用仓库里的 "Build Debug"：它不会补 `chmod +x gradlew`，也没有固定签名，
-> 网页上传会丢 `gradlew` 的可执行位，导致 `./gradlew: Permission denied`。
+> ⚠️ 仓库只保留 `build-patched.yml` 一个 workflow。它第一步会补 `chmod +x gradlew`——
+> 网页上传会丢 `gradlew` 的可执行位，少了这一步会报 `./gradlew: Permission denied`。
 
 ## 首次构建注意事项
 
@@ -20,14 +20,13 @@
 - 安装包名是 `com.gitmobmod.android`，可与官方版共存；但两者都注册了 `gitmob://` 登录回调，
   点登录会弹二选一，建议卸载官方版或用 PAT 登录。
 
-## 三种仓库状态
+## 仓库状态
 
-- **源码已是改版（本仓库当前状态）**：workflow 跳过 `patches/` 直接编译；
-- **源码是上游原版**：CI 按 `patches/` 顺序打补丁后再编译；
-- 补丁阶段失败（上游改动了锚点附近）时 CI 会变红并指出文件，不会产出坏包。
+源码本身就是改好的版本，CI 识别到 `Color.kt` 里的 `gitmobmod-patched-` 标记后会跳过打补丁步骤，
+直接编译。`patches/` 已从仓库移除 —— 历史补丁的全部改动都已经落在源码里。
 
 ## 更新上游
 
-1. 下载新版上游源码，覆盖本仓库的上游文件（保留 `.github/workflows/build-patched.yml` 与 `patches/`）；
+1. 下载新版上游源码，覆盖本仓库的上游文件（保留 `.github/workflows/build-patched.yml`、`app/src` 里改过的文件）；
 2. 推送；
-3. CI 会先清理上个版本遗留的 overlay 文件，再重新打补丁并构建。
+3. CI 直接编译，失败时会在日志里指出具体文件。
