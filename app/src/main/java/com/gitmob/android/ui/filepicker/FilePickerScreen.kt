@@ -81,30 +81,21 @@ private fun isPrivilegedPath(path: String) =
     path.startsWith("/data") || path.startsWith("/system") ||
     path == "/"              || path.startsWith("/proc")   || path.startsWith("/dev")
 
+/** 与参考截图一致：29.17M / 3.90M / 46.98K */
 private fun formatSize(bytes: Long) = when {
-    bytes < 1024L         -> "${bytes}B"
-    bytes < 1024L * 1024  -> "${bytes / 1024}KB"
-    else                  -> "${bytes / 1024 / 1024}MB"
+    bytes >= 1024L * 1024 -> String.format(java.util.Locale.US, "%.2fM", bytes / 1024.0 / 1024.0)
+    bytes >= 1024L        -> String.format(java.util.Locale.US, "%.2fK", bytes / 1024.0)
+    else                  -> "${bytes}B"
 }
 
 /**
- * 最后修改时间：
- * 今天 → 「今天 08:12」；今年 → 「12-04 08:12」；更早 → 「2025-12-04」
- * 取不到时间（0）时返回空串，调用方直接不渲染这一列。
+ * 最后修改时间：与参考截图一致，固定「yy-MM-dd HH:mm」（25-09-02 16:45）。
+ * 取不到时间（0）时返回空串，调用方直接不渲染这一行。
  */
 private fun formatModifiedTime(millis: Long): String {
     if (millis <= 0L) return ""
-    val date = java.util.Date(millis)
-    val then = java.util.Calendar.getInstance().apply { time = date }
-    val now  = java.util.Calendar.getInstance()
-    val sameYear = then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)
-    val sameDay  = sameYear && then.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
-    val pattern = when {
-        sameDay  -> "今天 HH:mm"
-        sameYear -> "MM-dd HH:mm"
-        else     -> "yyyy-MM-dd"
-    }
-    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(date)
+    return java.text.SimpleDateFormat("yy-MM-dd HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(millis))
 }
 
 /** root 列目录：`ls -1Ap` 目录名带 `/` 后缀 */
@@ -1367,22 +1358,27 @@ private fun FileEntryRow(
         Column(Modifier.weight(1f)) {
             Text(entry.name, fontSize = 13.sp, color = textColor,
                 fontWeight = FontWeight.Medium, maxLines = 1)
-            when {
-                entry.isGitRepo -> Text("Git 仓库", fontSize = 10.sp, color = Green,
-                    modifier = Modifier.padding(top = 1.dp))
-                entry.name == ".." -> Text("返回上级", fontSize = 10.sp, color = textTertiary)
-                !entry.isDir -> Text(formatSize(entry.size), fontSize = 10.sp, color = textTertiary)
-                // 目录不占空间，副标题留空；大小未知（Root 下取不到）也不显示「0B」
-                else -> Unit
+            // 副标题：日期 + 文件大小（与参考截图同格式，例如「26-12-04 15:59  29.17M」）
+            val subText = when {
+                entry.isGitRepo -> "Git 仓库"
+                entry.name == ".." -> "返回上级"
+                else -> buildString {
+                    append(formatModifiedTime(entry.lastModified))
+                    if (!entry.isDir && entry.size > 0L) {
+                        if (isNotEmpty()) append("  ")
+                        append(formatSize(entry.size))
+                    }
+                }
             }
-        }
-        // 最后一列：最后修改时间（文件 / 目录都显示，取不到时间就不占位）
-        val modifiedText = if (entry.name == "..") "" else formatModifiedTime(entry.lastModified)
-        if (modifiedText.isNotEmpty()) {
-            Text(
-                modifiedText, fontSize = 10.sp, color = textTertiary,
-                fontFamily = FontFamily.Monospace, maxLines = 1,
-            )
+            if (subText.isNotEmpty()) {
+                Text(
+                    subText,
+                    fontSize = 12.sp,
+                    color = if (entry.isGitRepo) Green else textTertiary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
         }
         if (entry.isDir && entry.name != "..") {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null,

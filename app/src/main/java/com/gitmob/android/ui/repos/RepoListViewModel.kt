@@ -43,14 +43,7 @@ data class RepoListState(
     val toast: String? = null,
     val targetUserLogin: String? = null, // 用于查看其他用户的仓库
     val targetUserAvatar: String? = null, // 目标用户的头像
-    val viewMode: ViewMode = ViewMode.REPOS, // 查看模式：仓库或星标
-    val initialViewMode: ViewMode = ViewMode.REPOS, // 初始进入时的视图模式
 )
-
-enum class ViewMode {
-    REPOS, // 查看仓库列表
-    STARRED, // 查看星标列表
-}
 
 class RepoListViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RepoRepository()
@@ -137,33 +130,6 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 targetUserLogin = login,
                 targetUserAvatar = avatarUrl,
-                viewMode = ViewMode.REPOS,
-                // 只有当是第一次进入该用户页面时才设置 initialViewMode
-                initialViewMode = if (it.targetUserLogin == null) ViewMode.REPOS else it.initialViewMode,
-                currentContext = OrgContext(login, avatarUrl, isUser = true),
-                userOrgs = emptyList(),
-                repos = emptyList(), // 立即清空旧数据，避免显示之前的内容
-                loading = true,
-                filterState = it.filterState.copy(languageFilter = null)
-            ) 
-        }
-        if (avatarUrl == null) {
-            loadUserInfo(login)
-        }
-        loadRepos(forceRefresh = true)
-    }
-
-    /**
-     * 切换到查看其他用户的星标
-     */
-    fun switchToUserStarred(login: String, avatarUrl: String? = null) {
-        _state.update { 
-            it.copy(
-                targetUserLogin = login,
-                targetUserAvatar = avatarUrl,
-                viewMode = ViewMode.STARRED,
-                // 只有当是第一次进入该用户页面时才设置 initialViewMode
-                initialViewMode = if (it.targetUserLogin == null) ViewMode.STARRED else it.initialViewMode,
                 currentContext = OrgContext(login, avatarUrl, isUser = true),
                 userOrgs = emptyList(),
                 repos = emptyList(), // 立即清空旧数据，避免显示之前的内容
@@ -185,7 +151,6 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 targetUserLogin = login,
                 targetUserAvatar = avatarUrl,
-                viewMode = ViewMode.REPOS,
                 currentContext = null,
                 userOrgs = emptyList(),
                 filterState = it.filterState.copy(languageFilter = null)
@@ -224,8 +189,6 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 targetUserLogin = null,
                 targetUserAvatar = null,
-                viewMode = ViewMode.REPOS,
-                initialViewMode = ViewMode.REPOS,
                 currentContext = null,
                 userOrgs = emptyList(),
                 repos = emptyList(), // 立即清空旧数据
@@ -320,19 +283,14 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadReposNormal(forceRefresh: Boolean, loadId: Int): Job = viewModelScope.launch {
         val ctx = _state.value.currentContext
         val targetLogin = _state.value.targetUserLogin
-        val viewMode = _state.value.viewMode
         _state.update { it.copy(isLangSearchMode = false) }
         
         _state.update { it.copy(loading = true, error = null, repos = emptyList(), hasNextPage = false, endCursor = null) }
         try {
             val result = when {
                 // 查看其他用户的仓库
-                targetLogin != null && viewMode == ViewMode.REPOS && (ctx == null || ctx.isUser) -> {
+                targetLogin != null && (ctx == null || ctx.isUser) -> {
                     repo.getUserRepos(targetLogin, forceRefresh = forceRefresh, page = 1)
-                }
-                // 查看其他用户的星标
-                targetLogin != null && viewMode == ViewMode.STARRED -> {
-                    repo.getUserStarred(targetLogin, forceRefresh = forceRefresh, page = 1)
                 }
                 // 查看组织仓库（无论是否是当前用户）
                 ctx != null && !ctx.isUser -> {
@@ -363,7 +321,6 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(loadingMore = true) }
         val s = _state.value
         val targetLogin = s.targetUserLogin
-        val viewMode = s.viewMode
         if (s.isLangSearchMode) {
             val langFilter = s.filterState.languageFilter ?: return@launch
             loadMoreReposByLanguage(langFilter, page = s.searchPage + 1)
@@ -371,11 +328,8 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = s.currentContext
             try {
                 val result = when {
-                    targetLogin != null && viewMode == ViewMode.REPOS && (ctx == null || ctx.isUser) -> {
+                    targetLogin != null && (ctx == null || ctx.isUser) -> {
                         repo.getUserRepos(targetLogin, forceRefresh = false, page = (s.repos.size / 50) + 1)
-                    }
-                    targetLogin != null && viewMode == ViewMode.STARRED -> {
-                        repo.getUserStarred(targetLogin, forceRefresh = false, page = (s.repos.size / 50) + 1)
                     }
                     ctx != null && !ctx.isUser -> {
                         repo.getOrgRepos(ctx.login, cursor = s.endCursor)

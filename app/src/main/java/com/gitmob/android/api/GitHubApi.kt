@@ -45,15 +45,6 @@ interface GitHubApi {
         @Query("page") page: Int = 1,
     ): List<GHRepo>
 
-    @GET("users/{login}/starred")
-    suspend fun getUserStarred(
-        @Path("login") login: String,
-        @Query("sort") sort: String = "created",
-        @Query("direction") direction: String = "desc",
-        @Query("per_page") perPage: Int = 50,
-        @Query("page") page: Int = 1,
-    ): List<GHRepo>
-
     @GET("repos/{owner}/{repo}")
     suspend fun getRepo(
         @Path("owner") owner: String,
@@ -490,24 +481,6 @@ interface GitHubApi {
         @Query("page") page: Int = 1,
     ): GHSearchResult<GHRepo>
 
-    // ── Star ──
-    @PUT("user/starred/{owner}/{repo}")
-    suspend fun starRepo(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): Response<Unit>
-
-    @DELETE("user/starred/{owner}/{repo}")
-    suspend fun unstarRepo(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): Response<Unit>
-
-    @GET("user/starred/{owner}/{repo}")
-    suspend fun checkStarred(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-    ): Response<Unit>
     // ── Orgs ──
     @GET("user/orgs")
     suspend fun getUserOrgs(@Query("per_page") perPage: Int = 50): List<GHOrg>

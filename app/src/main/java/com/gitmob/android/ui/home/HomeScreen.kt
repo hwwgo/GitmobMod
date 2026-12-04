@@ -68,13 +68,11 @@ fun HomeScreen(
     onSettingsClick: () -> Unit,
     onRepoClick: (String, String) -> Unit,
     onReposClick: () -> Unit,
-    onStarredClick: () -> Unit,
     onOrgClick: (GHOrg, List<GHOrg>) -> Unit,
     onUserClick: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     targetUserLogin: String? = null,
     onUserReposClick: (String) -> Unit = {},
-    onUserStarredClick: (String) -> Unit = {},
     onUserOrgsClick: (String) -> Unit = {},
     vm: HomeViewModel = viewModel(),
     favVm: FavoritesManager = viewModel(),
@@ -298,8 +296,7 @@ fun HomeScreen(
                     item {
                         Spacer(Modifier.height(8.dp)); GmDivider(); Spacer(Modifier.height(4.dp))
                         StatsRow(
-                            repoCount = state.repoCount, orgCount = state.orgCount,
-                            starredCount = state.starredCount, c = c,
+                            repoCount = state.repoCount, orgCount = state.orgCount, c = c,
                             onReposClick = if (state.isCurrentUser) {
                                 onReposClick
                             } else {
@@ -309,11 +306,6 @@ fun HomeScreen(
                                 { vm.showOrgPicker() }
                             } else {
                                 { targetUserLogin?.let(onUserOrgsClick) ?: Unit }
-                            },
-                            onStarredClick = if (state.isCurrentUser) {
-                                onStarredClick
-                            } else {
-                                { targetUserLogin?.let(onUserStarredClick) ?: Unit }
                             },
                             isCurrentUser = state.isCurrentUser,
                         )
@@ -1490,16 +1482,14 @@ private fun UserProfileSection(user: GHUser, c: GmColors, ctx: android.content.C
 
 @Composable
 private fun StatsRow(
-    repoCount: Int, orgCount: Int, starredCount: Int, c: GmColors,
-    onReposClick: () -> Unit, onOrgsClick: (() -> Unit)?, onStarredClick: () -> Unit,
+    repoCount: Int, orgCount: Int, c: GmColors,
+    onReposClick: () -> Unit, onOrgsClick: (() -> Unit)?,
     isCurrentUser: Boolean,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        StatItem(Icons.Default.Folder,   repoCount,    "仓库",   onReposClick,  c)
+        StatItem(Icons.Default.Folder,   repoCount, "仓库", onReposClick, c)
         Box(Modifier.width(0.5.dp).height(52.dp).background(c.border))
-        StatItem(Icons.Default.Business, orgCount,     "组织",   onOrgsClick,   c)
-        Box(Modifier.width(0.5.dp).height(52.dp).background(c.border))
-        StatItem(Icons.Default.Star,     starredCount, "已星标", onStarredClick, c)
+        StatItem(Icons.Default.Business, orgCount,  "组织", onOrgsClick,  c)
     }
 }
 

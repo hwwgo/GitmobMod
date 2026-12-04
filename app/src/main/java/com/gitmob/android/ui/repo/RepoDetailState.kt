@@ -40,7 +40,6 @@ data class RepoDetailState(
     val contents: List<GHContent> = emptyList(),
     val currentPath: String = "",
     val currentBranch: String = "",
-    val isStarred: Boolean = false,
     val loading: Boolean = false,
     val contentsLoading: Boolean = false,
     val error: String? = null,

@@ -102,7 +102,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                 // ── 只加载"文件 Tab"必需的内容（任务二：懒加载） ──────────────
                 val r        = repository.getRepo(owner, currentRepoName, forceRefresh)
                 val branches = repository.getBranches(owner, currentRepoName, forceRefresh)
-                val starred  = repository.isStarred(owner, currentRepoName)
                 val currentTab = _state.value.tab
                 val validTab = ensureValidTabIndex(r, currentTab)
                 _state.update {
@@ -110,7 +109,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                         repo          = r,
                         branches      = branches,
                         currentBranch = r.defaultBranch,
-                        isStarred     = starred,
                         tab           = validTab,
                         loading       = false,
                     )
@@ -1069,14 +1067,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     }
 
     fun setTab(t: Int) = _state.update { it.copy(tab = t) }
-
-    fun toggleStar() = viewModelScope.launch {
-        try {
-            if (_state.value.isStarred) repository.unstarRepo(owner, currentRepoName)
-            else repository.starRepo(owner, currentRepoName)
-            _state.update { it.copy(isStarred = !it.isStarred) }
-        } catch (_: Exception) {}
-    }
 
     fun renameRepo(newName: String, onSuccess: () -> Unit) = viewModelScope.launch {
         try {

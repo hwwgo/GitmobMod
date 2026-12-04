@@ -118,9 +118,6 @@ sealed class Route(val path: String) {
     object UserRepos : Route("user_repos/{login}") {
         fun go(login: String) = "user_repos/$login"
     }
-    object UserStarred : Route("user_starred/{login}") {
-        fun go(login: String) = "user_starred/$login"
-    }
     object UserOrgs : Route("user_orgs/{login}") {
         fun go(login: String) = "user_orgs/$login"
     }
@@ -160,7 +157,6 @@ fun AppNavGraph(
     
     // 共享的 ViewModel，在整个 AppNavGraph 范围内可用
     val repoListVm: com.gitmob.android.ui.repos.RepoListViewModel = viewModel()
-    val starVm: com.gitmob.android.ui.repos.StarListViewModel = viewModel()
  
     // 三态初始化状态机：区分"正在加载"与"已加载但无 token"，修复新用户白屏
     val initState by produceState<AppInitState>(initialValue = AppInitState.Loading) {
@@ -342,7 +338,6 @@ fun AppNavGraph(
                 },
                 onCreateRepo = { org -> navController.navigate(Route.CreateRepo.go(org)) },
                 repoListVm   = repoListVm,
-                starVm       = starVm,
                 onUserClick  = { login ->
                     navController.navigate(Route.UserProfile.go(login))
                 },
@@ -834,10 +829,6 @@ fun AppNavGraph(
                     LogManager.d("NavGraph", "用户主页点击仓库列表，login=$login")
                     navController.navigate(Route.UserRepos.go(login))
                 },
-                onStarredClick = {
-                    LogManager.d("NavGraph", "用户主页点击星标列表，login=$login")
-                    navController.navigate(Route.UserStarred.go(login))
-                },
                 onOrgClick = { _, _ ->
                     LogManager.d("NavGraph", "用户主页点击组织列表，login=$login")
                     navController.navigate(Route.UserOrgs.go(login))
@@ -849,10 +840,6 @@ fun AppNavGraph(
                 onUserReposClick = { targetLogin ->
                     LogManager.d("NavGraph", "用户主页点击用户仓库，当前用户=$login, 目标用户=$targetLogin")
                     navController.navigate(Route.UserRepos.go(targetLogin))
-                },
-                onUserStarredClick = { targetLogin ->
-                    LogManager.d("NavGraph", "用户主页点击用户星标，当前用户=$login, 目标用户=$targetLogin")
-                    navController.navigate(Route.UserStarred.go(targetLogin))
                 },
                 onUserOrgsClick = { targetLogin ->
                     LogManager.d("NavGraph", "用户主页点击用户组织，当前用户=$login, 目标用户=$targetLogin")
@@ -878,9 +865,8 @@ fun AppNavGraph(
             
             LogManager.d("NavGraph", "进入用户仓库列表页面，login=$login")
             
-            // 切换到用户仓库，同时退出星标模式
+            // 切换到用户仓库
             LaunchedEffect(login) {
-                starVm.exitStarMode()
                 repoListVm.switchToUserRepos(login, null)
             }
             
@@ -899,43 +885,6 @@ fun AppNavGraph(
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
-                starVm = starVm,
-                onSearchClick = { navController.navigate(Route.Search.path) },
-            )
-        }
-        
-        // 用户星标列表
-        composable(
-            route = Route.UserStarred.path,
-            arguments = listOf(navArgument("login") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val login = backStackEntry.arguments?.getString("login") ?: ""
-            val context = androidx.compose.ui.platform.LocalContext.current
-            
-            LogManager.d("NavGraph", "进入用户星标列表页面，login=$login")
-            
-            // 切换到用户星标，同时退出星标模式
-            LaunchedEffect(login) {
-                starVm.exitStarMode()
-                repoListVm.switchToUserStarred(login, null)
-            }
-            
-            // 页面离开时重置 ViewModel 状态
-            DisposableEffect(Unit) {
-                onDispose {
-                    repoListVm.resetToCurrentUser()
-                }
-            }
-            
-            com.gitmob.android.ui.repos.RepoListScreen(
-                onRepoClick = { owner, repo ->
-                    LogManager.d("NavGraph", "用户星标列表点击仓库，owner=$owner, repo=$repo, 当前用户=$login")
-                    navController.navigate(Route.RepoDetail.go(owner, repo))
-                },
-                onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
-                onBack = { navController.popBackStack() },
-                vm = repoListVm,
-                starVm = starVm,
                 onSearchClick = { navController.navigate(Route.Search.path) },
             )
         }
@@ -949,11 +898,6 @@ fun AppNavGraph(
             val context = androidx.compose.ui.platform.LocalContext.current
             
             LogManager.d("NavGraph", "进入用户组织列表页面，login=$login")
-            
-            // 进入页面时先退出星标模式，避免闪烁
-            LaunchedEffect(Unit) {
-                starVm.exitStarMode()
-            }
             
             // 切换到用户组织
             LaunchedEffect(login) {
@@ -975,7 +919,6 @@ fun AppNavGraph(
                 onCreateRepo = { navController.navigate(Route.CreateRepo.go(null)) },
                 onBack = { navController.popBackStack() },
                 vm = repoListVm,
-                starVm = starVm,
                 onSearchClick = { navController.navigate(Route.Search.path) },
             )
         }
@@ -996,7 +939,6 @@ private fun MainScreen(
     onLogout: (forceReauth: Boolean) -> Unit,
     onUserClick: (String) -> Unit,
     repoListVm: com.gitmob.android.ui.repos.RepoListViewModel,
-    starVm: com.gitmob.android.ui.repos.StarListViewModel,
     onSwitchAccount: (com.gitmob.android.auth.AccountInfo) -> Unit = {},
     onAddAccount: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -1016,7 +958,6 @@ private fun MainScreen(
         if (repoListState.targetUserLogin != null &&
             currentRoute != BottomTab.Remote.route &&
             currentRoute != Route.UserRepos.path &&
-            currentRoute != Route.UserStarred.path &&
             currentRoute != Route.UserOrgs.path) {
             tabNavController.navigate(BottomTab.Remote.route) {
                 popUpTo(tabNavController.graph.startDestinationId) { saveState = true }
@@ -1041,7 +982,6 @@ private fun MainScreen(
                             onCreateRepo(org)
                         },
                         vm             = repoListVm,
-                        starVm         = starVm,
                         onSearchClick  = onSearchClick,
                     )
                 }

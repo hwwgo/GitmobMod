@@ -1023,7 +1023,6 @@ fun ArtifactCard(
     val repoName = vmState.currentRepoName
     var expanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var shareLink by remember { mutableStateOf<String?>(null) }
     val sizeText = formatFileSize(artifact.sizeInBytes)
 
     Column(
@@ -1142,8 +1141,13 @@ fun ArtifactCard(
                             icon = Icons.Default.Share,
                             container = Green,
                             onClick = {
+                                // 直接调起系统分享面板（不再先弹自定义提示框）
                                 // GitHub 产物页面链接：下载器/浏览器可直接使用（无需 Token）
-                                shareLink = "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}"
+                                shareArtifactLink(
+                                    context,
+                                    artifact.name,
+                                    "https://github.com/${vm.owner}/$repoName/actions/runs/${artifact.workflowRun.id}/artifacts/${artifact.id}",
+                                )
                             },
                         )
                     }
@@ -1153,50 +1157,6 @@ fun ArtifactCard(
         }
     }
 
-    shareLink?.let { link ->
-        AlertDialog(
-            onDismissRequest = { shareLink = null },
-            containerColor = c.bgCard,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Share, null, tint = Green, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("分享产物链接", color = c.textPrimary, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                    ) {
-                        Text(
-                            link,
-                            fontSize = 10.sp, color = c.textSecondary,
-                            fontFamily = FontFamily.Monospace, maxLines = 4,
-                        )
-                    }
-                    Text(
-                        "这是 GitHub 产物页面链接，可直接粘贴到下载器或浏览器（登录 GitHub 后可下载）。",
-                        fontSize = 11.sp, color = c.textTertiary,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    shareArtifactLink(context, artifact.name, link)
-                    shareLink = null
-                }) { Text("分享链接", color = Green) }
-            },
-            dismissButton = {
-                TextButton(onClick = { shareLink = null }) {
-                    Text("取消", color = c.textSecondary)
-                }
-            },
-        )
-    }
 
     if (showDeleteConfirm) {
         DeleteArtifactDialog(

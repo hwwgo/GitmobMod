@@ -18,11 +18,6 @@ enum class RepoSortBy(val displayName: String) {
     companion object { fun fromDisplayName(n: String) = values().find { it.displayName == n } }
 }
 
-enum class StarSortBy(val displayName: String) {
-    STARRED_DESC("最近标星"), ACTIVE_DESC("近期活跃"), STARS_DESC("星标数量");
-    companion object { fun fromDisplayName(n: String) = values().find { it.displayName == n } }
-}
-
 /**
  * 远程仓库筛选状态
  * languageFilter：存储 LanguageEntry（name 用于显示，id 用于 Search API）
@@ -31,16 +26,6 @@ enum class StarSortBy(val displayName: String) {
 data class RepoFilterState(
     val typeFilter: RepoTypeFilter = RepoTypeFilter.ALL,
     val sortBy: RepoSortBy = RepoSortBy.PUSHED_DESC,
-    val languageFilter: LanguageEntry? = null,
-)
-
-/**
- * 标星仓库筛选状态
- * 注意：GitHub API 无"按语言过滤已星标仓库"端点，languageFilter 在星标模式下走本地过滤（it.language == name）
- */
-data class StarFilterState(
-    val typeFilter: RepoTypeFilter = RepoTypeFilter.ALL,
-    val sortBy: StarSortBy = StarSortBy.STARRED_DESC,
     val languageFilter: LanguageEntry? = null,
 )
 
@@ -88,60 +73,12 @@ fun filterAndSortRepos(
     return sortRepos(result, filterState.sortBy)
 }
 
-fun filterAndSortStarredRepos(
-    repos: List<StarredRepo>,
-    searchQuery: String,
-    filterState: StarFilterState,
-): List<StarredRepo> {
-    var result = repos
-
-    result = when (filterState.typeFilter) {
-        RepoTypeFilter.ALL      -> result
-        RepoTypeFilter.ARCHIVED -> result.filter { it.archived }
-        RepoTypeFilter.FORK     -> result.filter { it.fork }
-        RepoTypeFilter.MIRROR   -> result.filter { it.mirrorUrl != null }
-        RepoTypeFilter.PRIVATE  -> result.filter { it.isPrivate }
-        RepoTypeFilter.PUBLIC   -> result.filter { !it.isPrivate }
-        RepoTypeFilter.SOURCE   -> result.filter { !it.fork }
-        RepoTypeFilter.TEMPLATE -> result.filter { it.isTemplate }
-    }
-
-    // 星标模式：GitHub 无"starred+language"API，退化为本地按 name 过滤
-    filterState.languageFilter?.let { entry ->
-        result = result.filter { it.language.equals(entry.name, ignoreCase = true) }
-    }
-
-    if (searchQuery.isNotEmpty()) {
-        result = result.filter { r ->
-            r.name.contains(searchQuery, ignoreCase = true) ||
-            r.nameWithOwner.contains(searchQuery, ignoreCase = true) ||
-            (r.description?.contains(searchQuery, ignoreCase = true) == true)
-        }
-    }
-
-    result = when (filterState.sortBy) {
-        StarSortBy.STARRED_DESC -> result.sortedWith(compareByDescending<StarredRepo> { parseDateTime(it.pushedAt) }.thenBy { it.name })
-        StarSortBy.ACTIVE_DESC  -> result.sortedWith(compareByDescending<StarredRepo> { parseDateTime(it.pushedAt) }.thenBy { it.name })
-        StarSortBy.STARS_DESC   -> result.sortedWith(compareByDescending<StarredRepo> { it.stars }.thenByDescending { parseDateTime(it.pushedAt) })
-    }
-
-    return result
-}
-
 fun hasAnyRepoFiltersApplied(filterState: RepoFilterState): Boolean =
     filterState.typeFilter != RepoTypeFilter.ALL ||
     filterState.sortBy != RepoSortBy.PUSHED_DESC ||
     filterState.languageFilter != null
 
-fun hasAnyStarFiltersApplied(filterState: StarFilterState): Boolean =
-    filterState.typeFilter != RepoTypeFilter.ALL ||
-    filterState.sortBy != StarSortBy.STARRED_DESC ||
-    filterState.languageFilter != null
-
 fun extractLanguagesFromRepos(repos: List<GHRepo>): Set<String> =
-    repos.mapNotNull { it.language }.toSet()
-
-fun extractLanguagesFromStarredRepos(repos: List<StarredRepo>): Set<String> =
     repos.mapNotNull { it.language }.toSet()
 
 private fun parseDateTime(s: String?): OffsetDateTime =

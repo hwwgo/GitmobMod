@@ -642,14 +642,6 @@ fun RepoDetailScreen(
                     StatItem(Icons.Default.Share, "${repo.forks}", c.textSecondary, onClick = { vm.showForksSheet() })
                     StatItem(Icons.Default.ErrorOutline, "${repo.openIssues}", Green)
                     
-                    IconButton(onClick = vm::toggleStar, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            if (state.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                            null, tint = if (state.isStarred) Yellow else c.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    
                     IconButton(
                         onClick = { if (!permission.isOwner) vm.showCreateForkDialog() },
                         enabled = !permission.isOwner,

@@ -251,27 +251,6 @@ class RepoRepository {
         ReposPageResult(repos, repos.size >= 50, null)
     }
 
-    /**
-     * 获取指定用户的星标仓库列表（REST API）
-     */
-    suspend fun getUserStarred(login: String, forceRefresh: Boolean = false, page: Int = 1): ReposPageResult = withContext(Dispatchers.IO) {
-        val cacheKey = "starred:$login"
-        
-        if (page == 1 && !forceRefresh) {
-            reposCache[cacheKey]?.takeIf { it.valid(CACHE_TTL) }?.let { 
-                return@withContext ReposPageResult(it.repos, it.hasNextPage, it.endCursor) 
-            }
-        }
-        
-        val repos = api.getUserStarred(login, sort = "created", direction = "desc", perPage = 50, page = page)
-        
-        if (page == 1) {
-            reposCache[cacheKey] = ReposCacheEntry(repos, repos.size >= 50, null)
-        }
-        
-        ReposPageResult(repos, repos.size >= 50, null)
-    }
-
     suspend fun getRepo(owner: String, repo: String, forceRefresh: Boolean = false): GHRepo = withContext(Dispatchers.IO) {
         val key = "$owner/$repo"
         if (!forceRefresh) repoDetailCache[key]?.takeIf { it.valid(DETAIL_TTL) }?.data?.let { return@withContext it }
@@ -644,11 +623,7 @@ class RepoRepository {
             api.renameBranch(owner, repo, oldName, GHRenameBranchRequest(newName))
         }
 
-    // ─── Star ───
-
-    suspend fun isStarred(owner: String, repo: String): Boolean = withContext(Dispatchers.IO) {
-        api.checkStarred(owner, repo).isSuccessful
-    }
+    // ─── 星标用户（仓库统计信息，非收藏功能）───
 
     /**
      * 获取仓库的星标用户列表
@@ -695,14 +670,6 @@ class RepoRepository {
             upstreamOwner, upstreamRepo,
             GHCreatePullRequestRequest(title, body, head, base)
         )
-    }
-
-    suspend fun starRepo(owner: String, repo: String) = withContext(Dispatchers.IO) {
-        api.starRepo(owner, repo)
-    }
-
-    suspend fun unstarRepo(owner: String, repo: String) = withContext(Dispatchers.IO) {
-        api.unstarRepo(owner, repo)
     }
 
     /**

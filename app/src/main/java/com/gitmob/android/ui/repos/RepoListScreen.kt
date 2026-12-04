@@ -1,7 +1,6 @@
 package com.gitmob.android.ui.repos
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,15 +38,12 @@ import com.gitmob.android.api.GHRepo
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.repo.ArchivedAwareDropdownMenuItem
 import com.gitmob.android.ui.theme.*
-import com.gitmob.android.util.LogManager
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderDelete
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +52,6 @@ fun RepoListScreen(
     onCreateRepo: () -> Unit,
     onBack: () -> Unit = {},
     vm: RepoListViewModel = viewModel(),
-    starVm: StarListViewModel = viewModel(),
     onSearchClick: () -> Unit = {},
 ) {
     val c = LocalGmColors.current
@@ -64,32 +59,12 @@ fun RepoListScreen(
     val repos = remember(state.repos, state.searchQuery, state.filterState) {
         filterAndSortRepos(state.repos, state.searchQuery, state.filterState)
     }
-    val starState by starVm.state.collectAsState()
     var showOrgMenu by remember { mutableStateOf(false) }
-    // 星标模式弹窗状态
-    var showCreateListDialog by remember { mutableStateOf(false) }
-    var editingList by remember { mutableStateOf<UserList?>(null) }
-    var classifyRepo by remember { mutableStateOf<StarredRepo?>(null) }
-    var createListFromClassify by remember { mutableStateOf(false) }
     
     val isViewingOtherUser = state.targetUserLogin != null
     
-    // BackHandler: 拦截系统返回键
-    BackHandler(enabled = isViewingOtherUser) {
-        when {
-            state.viewMode == state.initialViewMode -> {
-                // 如果当前视图与初始视图一致，直接返回上一页
-                onBack()
-            }
-            else -> {
-                // 否则切换回初始视图
-                when (state.initialViewMode) {
-                    ViewMode.STARRED -> vm.switchToUserStarred(state.targetUserLogin!!, state.targetUserAvatar)
-                    ViewMode.REPOS -> vm.switchToUserRepos(state.targetUserLogin!!, state.targetUserAvatar)
-                }
-            }
-        }
-    }
+    // BackHandler: 查看他人主页时，返回键直接回上一页
+    BackHandler(enabled = isViewingOtherUser) { onBack() }
 
     // 列表权限（控制添加按钮、卡片删除/重命名/编辑）
     val listPermission = remember(state.currentContext, state.userLogin, state.userOrgs) {
@@ -116,24 +91,7 @@ fun RepoListScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         // 显示返回按钮（当查看其他用户时）
                         if (isViewingOtherUser) {
-                            IconButton(onClick = { 
-                                LogManager.d("RepoListScreen", "点击返回按钮，targetUserLogin=${state.targetUserLogin}, viewMode=${state.viewMode}, initialViewMode=${state.initialViewMode}")
-                                when {
-                                    state.viewMode == state.initialViewMode -> {
-                                        // 如果当前视图与初始视图一致，直接返回上一页
-                                        LogManager.d("RepoListScreen", "当前视图与初始视图一致，调用 onBack() 返回上一个页面")
-                                        onBack()
-                                    }
-                                    else -> {
-                                        // 否则切换回初始视图
-                                        LogManager.d("RepoListScreen", "当前视图与初始视图不一致，切换回初始视图")
-                                        when (state.initialViewMode) {
-                                            ViewMode.STARRED -> vm.switchToUserStarred(state.targetUserLogin!!, state.targetUserAvatar)
-                                            ViewMode.REPOS -> vm.switchToUserRepos(state.targetUserLogin!!, state.targetUserAvatar)
-                                        }
-                                    }
-                                }
-                            }) {
+                            IconButton(onClick = onBack) {
                                 Icon(Icons.AutoMirrored.Default.ArrowBack, null, tint = c.textPrimary)
                             }
                         }
@@ -165,7 +123,7 @@ fun RepoListScreen(
                                     OrgMenuItem(
                                         login = state.targetUserLogin!!,
                                         avatarUrl = thumbUrl(state.targetUserAvatar ?: state.currentContext?.avatarUrl),
-                                        selected = state.viewMode == ViewMode.REPOS && (state.currentContext?.isUser ?: true),
+                                        selected = (state.currentContext?.isUser ?: true),
                                         onClick = { 
                                             vm.switchToUserRepos(state.targetUserLogin!!, state.targetUserAvatar)
                                             showOrgMenu = false 
@@ -219,7 +177,6 @@ fun RepoListScreen(
                             }
                         }
                         val titleText = when {
-                            isViewingOtherUser && state.viewMode == ViewMode.STARRED -> "${state.targetUserLogin} 的星标"
                             // 未加载完组织上下文时，先用登录用户名兜底，避免顶部一直显示 "GitMob"
                             isViewingOtherUser -> state.currentContext?.login
                                 ?: state.targetUserLogin?.takeIf { it.isNotBlank() }
@@ -239,45 +196,14 @@ fun RepoListScreen(
                     }
                 },
                 actions = {
-                    if (isViewingOtherUser) {
-                        // 查看其他用户时，显示切换仓库/星标按钮
-                        IconButton(
-                            onClick = {
-                                LogManager.d("RepoListScreen", "点击切换按钮，当前状态: targetUserLogin=${state.targetUserLogin}, viewMode=${state.viewMode}")
-                                if (state.viewMode == ViewMode.REPOS) {
-                                    LogManager.d("RepoListScreen", "从仓库切换到星标，login=${state.targetUserLogin}")
-                                    vm.switchToUserStarred(state.targetUserLogin!!, state.targetUserAvatar)
-                                } else {
-                                    LogManager.d("RepoListScreen", "从星标切换到仓库，login=${state.targetUserLogin}")
-                                    vm.switchToUserRepos(state.targetUserLogin!!, state.targetUserAvatar)
-                                }
-                            }
-                        ) {
-                            Icon(
-                                if (state.viewMode == ViewMode.STARRED) Icons.Default.Folder else Icons.Default.Star,
-                                null,
-                                tint = Coral
-                            )
-                        }
-                    } else {
-                        // 查看自己时，显示原来的星标管理按钮
-                        if (state.viewMode == ViewMode.REPOS) {
-                            StarModeToggleButton(
-                                active = starState.starModeActive,
-                                onClick = { starVm.toggleStarMode() },
-                            )
-                        }
-                        // 只有自己的列表或所属组织列表才显示添加按钮
-                        if (!starState.starModeActive && state.viewMode == ViewMode.REPOS) {
-                            if (listPermission.canManageRepos) {
-                                IconButton(onClick = onCreateRepo) {
-                                    Icon(Icons.Default.Add, null, tint = Coral)
-                                }
-                            }
+                    // 只有自己的列表或所属组织列表才显示添加按钮
+                    if (listPermission.canManageRepos) {
+                        IconButton(onClick = onCreateRepo) {
+                            Icon(Icons.Default.Add, null, tint = Coral)
                         }
                     }
                     // 刷新交给下拉手势（PullToRefreshBox），这里只在加载时显示进度圈
-                    if (state.loading || starState.reposLoading) {
+                    if (state.loading) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
@@ -303,18 +229,15 @@ fun RepoListScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // 搜索框（星标模式和普通模式各自独立）
-            val shouldShowStarMode = starState.starModeActive && !isViewingOtherUser
-            val searchValue = if (shouldShowStarMode) starState.starSearchQuery else state.searchQuery
-            val onSearchChange: (String) -> Unit = if (shouldShowStarMode) starVm::setStarSearch else vm::setSearch
+            // 搜索框
             OutlinedTextField(
-                value = searchValue,
-                onValueChange = onSearchChange,
-                placeholder = { Text(if (shouldShowStarMode) "搜索星标仓库…" else "搜索仓库…", color = c.textTertiary, fontSize = 14.sp) },
+                value = state.searchQuery,
+                onValueChange = vm::setSearch,
+                placeholder = { Text("搜索仓库…", color = c.textTertiary, fontSize = 14.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, null, tint = c.textTertiary, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
-                    if (searchValue.isNotEmpty())
-                        IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(32.dp)) {
+                    if (state.searchQuery.isNotEmpty())
+                        IconButton(onClick = { vm.setSearch("") }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Close, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
                         }
                 },
@@ -327,431 +250,65 @@ fun RepoListScreen(
                     focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
                 ),
             )
-            // 过滤 / 星标模式 Header
-            if (shouldShowStarMode) {
-                StarFilterToolbar(
-                    state = starState,
-                    c = c,
-                    vm = starVm,
-                )
-                UserListsHeader(
-                    lists = starState.userLists,
-                    loading = starState.listsLoading,
-                    expanded = starState.listsExpanded,
-                    selectedListId = starState.selectedListId,
-                    onToggleExpand = starVm::toggleListsExpanded,
-                    onSelectList = { id ->
-                        starVm.selectList(id)
-                        if (starState.listsExpanded) starVm.toggleListsExpanded()
-                    },
-                    onCreate = if (starState.isOwnList) { { showCreateListDialog = true } } else null,
-                    onEdit   = if (starState.isOwnList) { { editingList = it } } else null,
-                    onDelete = if (starState.isOwnList) starVm::deleteList else { _ -> },
-                    c = c,
-                )
-            } else {
-                RepoFilterToolbar(
-                    state = state,
-                    c = c,
-                    vm = vm,
-                )
-            }
-
-            if (shouldShowStarMode) {
-                // ── 星标模式：显示星标仓库 ────────────────────────────────────
-                val displayedRepos by starVm.filteredStarredRepos.collectAsState()
-                PullToRefreshBox(
-                    isRefreshing = false,
-                    onRefresh = { starVm.loadStarredRepos(force = true) },
-                ) {
-                    when {
-                        starState.reposLoading && starState.starredRepos.isEmpty() -> LoadingBox()
-                        displayedRepos.isEmpty() && starState.starSearchQuery.isNotBlank() -> EmptyBox("无匹配的星标仓库")
-                        starState.starredRepos.isEmpty() -> EmptyBox("该列表暂无仓库")
-                        else -> {
-                            val listState = rememberLazyListState()
-                            val scope = rememberCoroutineScope()
-                            // 滚到底部时自动加载更多（只在无搜索词时触发分页）
-                            val lastIndex = displayedRepos.lastIndex
-                            LaunchedEffect(listState.firstVisibleItemIndex) {
-                                if (starState.hasNextPage && !starState.reposLoading &&
-                                    starState.starSearchQuery.isBlank() &&
-                                    listState.firstVisibleItemIndex >= lastIndex - 5) {
-                                    starVm.loadStarredRepos(loadMore = true)
-                                }
-                            }
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(displayedRepos, key = { it.nodeId }) { starred ->
-                                    SwipeableStarredRepoCard(
-                                        repo = starred,
-                                        onClick = {
-                                            val parts = starred.nameWithOwner.split("/")
-                                            onRepoClick(parts[0], parts[1])
-                                        },
-                                        onRemoveStar = if (starState.isOwnList) { { starVm.removeStar(starred) } } else null,
-                                        onClassify = if (starState.isOwnList) { { classifyRepo = starred } } else null,
-                                        c = c,
-                                    )
-                                }
-                                if (starState.hasNextPage) {
-                                    item {
-                                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Coral)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // ── 普通模式：显示仓库或星标（根据 viewMode） ────────────────────────────────────
-                val isStarredMode = state.viewMode == ViewMode.STARRED
-                PullToRefreshBox(
-                    isRefreshing = false,
-                    onRefresh = { vm.loadRepos(forceRefresh = true) },
-                ) {
-                    when {
-                        state.loading && repos.isEmpty() -> LoadingBox()
-                        state.error != null && repos.isEmpty() -> ErrorBox(state.error!!) { vm.loadRepos(true) }
-                        repos.isEmpty() -> EmptyBox(if (isViewingOtherUser) "暂无仓库" else "暂无仓库，点击右上角 + 创建")
-                        else -> {
-                            val listState = rememberLazyListState()
-                            val isAtBottom = remember {
-                                derivedStateOf {
-                                    val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-                                    last != null && last.index >= listState.layoutInfo.totalItemsCount - 3
-                                }
-                            }
-                            LaunchedEffect(isAtBottom.value) {
-                                if (isAtBottom.value && state.hasNextPage && !state.loadingMore) {
-                                    vm.loadMoreRepos()
-                                }
-                            }
-                            
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(repos, key = { it.id }) { repo ->
-                                    SwipeableRepoCard(
-                                        repo = repo,
-                                        onClick = { onRepoClick(repo.owner.login, repo.name) },
-                                        onDelete = { vm.deleteRepo(repo.owner.login, repo.name) },
-                                        onRename = { newName -> vm.renameRepo(repo.owner.login, repo.name, newName) },
-                                        onEdit = { desc, site, topics -> vm.editRepo(repo.owner.login, repo.name, desc, site, topics) },
-                                        c = c,
-                                        canManage = listPermission.canManageRepos,
-                                        onForkedRepoClick = { owner, name -> onRepoClick(owner, name) },
-                                        onArchive = if (listPermission.canManageRepos) { { vm.archiveRepo(repo.owner.login, repo.name) } } else null,
-                                        onUnarchive = if (listPermission.canManageRepos) { { vm.unarchiveRepo(repo.owner.login, repo.name) } } else null,
-                                    )
-                                }
-                                if (state.loadingMore) {
-                                    item {
-                                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                            androidx.compose.material3.CircularProgressIndicator(
-                                                modifier = Modifier.size(20.dp),
-                                                strokeWidth = 2.dp,
-                                                color = com.gitmob.android.ui.theme.Coral
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // ── 星标模式弹窗 ───────────────────────────────────────────────────────────
-    starState.toast?.let { msg ->
-        LaunchedEffect(msg) { kotlinx.coroutines.delay(2500); starVm.clearToast() }
-    }
-
-    // 创建列表弹窗
-    if (showCreateListDialog || createListFromClassify) {
-        UserListDialog(
-            title = "新建列表",
-            c = c,
-            onConfirm = { name, desc, priv ->
-                starVm.createList(name, desc, priv)
-                showCreateListDialog = false
-                createListFromClassify = false
-            },
-            onDismiss = { showCreateListDialog = false; createListFromClassify = false },
-        )
-    }
-
-    // 编辑列表弹窗
-    editingList?.let { list ->
-        UserListDialog(
-            title = "编辑列表",
-            initialName = list.name,
-            initialDescription = list.description,
-            initialIsPrivate = list.isPrivate,
-            c = c,
-            onConfirm = { name, desc, priv ->
-                starVm.updateList(list, name, desc, priv)
-                editingList = null
-            },
-            onDismiss = { editingList = null },
-        )
-    }
-
-    // 仓库分类管理 Sheet
-    classifyRepo?.let { repo ->
-        RepoListClassifySheet(
-            repo = repo,
-            userLists = starState.userLists,
-            c = c,
-            onUpdate = { starVm.updateRepoLists(repo, it) },
-            onCreateList = { createListFromClassify = true },
-            onDismiss = { classifyRepo = null },
-        )
-    }
-}
-
-// ── 星标仓库卡片（左滑确认取消星标，书签图标打开分类Sheet）──────────────────
-@Composable
-private fun SwipeableStarredRepoCard(
-    repo: StarredRepo,
-    onClick: () -> Unit,
-    onRemoveStar: (() -> Unit)?,
-    onClassify: (() -> Unit)?,
-    c: GmColors,
-) {
-    var showRemoveConfirm by remember { mutableStateOf(false) }
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.45f },
-    )
-    val scope = rememberCoroutineScope()
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart && onRemoveStar != null) {
-                showRemoveConfirm = true
-            }
-            scope.launch { dismissState.reset() }
-        },
-        backgroundContent = {
-            // 无论是否有权限都显示背景（只是颜色不同），对齐远程仓库卡片体验
-            val color by animateColorAsState(
-                when {
-                    onRemoveStar != null && dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
-                        -> Yellow.copy(alpha = 0.85f)
-                    else -> c.border
-                },
-                label = "swipe_star",
+            RepoFilterToolbar(
+                state = state,
+                c = c,
+                vm = vm,
             )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(1.dp)
-                    .background(color, RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.CenterEnd,
+
+            PullToRefreshBox(
+                isRefreshing = false,
+                onRefresh = { vm.loadRepos(forceRefresh = true) },
             ) {
-                if (onRemoveStar != null && dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(end = 20.dp),
-                    ) {
-                        Icon(Icons.Default.StarBorder, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Text("取消", fontSize = 11.sp, color = Color.White, modifier = Modifier.padding(top = 3.dp))
-                    }
-                }
-            }
-        },
-    ) {
-        StarredRepoCard(repo = repo, onClick = onClick, onClassify = onClassify, c = c)
-    }
-
-    // 取消星标确认弹窗
-    if (showRemoveConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRemoveConfirm = false },
-            containerColor = c.bgCard,
-            icon = { Icon(Icons.Default.StarBorder, null, tint = Yellow, modifier = Modifier.size(26.dp)) },
-            title = { Text("取消星标？", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Text(
-                    "确定要取消对「${repo.name}」的星标吗？",
-                    color = c.textSecondary, fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onRemoveStar?.invoke(); showRemoveConfirm = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Yellow),
-                ) { Text("取消星标", color = Color.Black) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveConfirm = false }) {
-                    Text("保留", color = c.textSecondary)
-                }
-            },
-        )
-    }
-}
-
-// ── 星标仓库独立卡片（不复用RepoCardContent，三点按钮打开分类Sheet）──────────
-@Composable
-private fun StarredRepoCard(
-    repo: StarredRepo,
-    onClick: () -> Unit,
-    onClassify: (() -> Unit)?,
-    c: GmColors,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.bgCard, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = repo.name,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        color = c.textPrimary,
-                        maxLines = 1,
-                    )
-                    if (repo.archived) {
-                        GmBadge("已归档", CoralDim, Coral)
-                    }
-                }
-                if (!repo.description.isNullOrBlank()) {
-                    Text(
-                        text = repo.description,
-                        fontSize = 12.sp,
-                        color = c.textSecondary,
-                        maxLines = 2,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-                val homepageUrl = repo.homepage?.takeIf { it.isNotBlank() && it != "null" }
-                if (!homepageUrl.isNullOrBlank()) {
-                    val context = LocalContext.current
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clickable {
-                                val url = if (homepageUrl.startsWith("http")) homepageUrl else "https://${homepageUrl}"
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                context.startActivity(intent)
+                when {
+                    state.loading && repos.isEmpty() -> LoadingBox()
+                    state.error != null && repos.isEmpty() -> ErrorBox(state.error!!) { vm.loadRepos(true) }
+                    repos.isEmpty() -> EmptyBox(if (isViewingOtherUser) "暂无仓库" else "暂无仓库，点击右上角 + 创建")
+                    else -> {
+                        val listState = rememberLazyListState()
+                        val isAtBottom = remember {
+                            derivedStateOf {
+                                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                                last != null && last.index >= listState.layoutInfo.totalItemsCount - 3
                             }
-                    ) {
-                        Icon(Icons.Default.Link, null, tint = BlueColor, modifier = Modifier.size(12.dp))
-                        Text(homepageUrl, fontSize = 11.sp, color = BlueColor, maxLines = 1)
-                    }
-                }
-            }
-            if (repo.isPrivate) GmBadge("私有", RedDim, RedColor)
-            Spacer(Modifier.width(4.dp))
-            // 书签按钮：仅自己的星标列表才显示
-            if (onClassify != null) {
-                IconButton(onClick = onClassify, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Default.BookmarkAdd,
-                        contentDescription = "分类管理",
-                        tint = if (repo.listIds.isNotEmpty()) Yellow else c.textTertiary,
-                        modifier = Modifier.size(18.dp),
-                )
-            }
-            } // end if onClassify != null
-        }
-        // 底部信息行
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 左侧可滚动区域
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    // 语言
-                    if (!repo.language.isNullOrBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.size(8.dp).background(Yellow, androidx.compose.foundation.shape.CircleShape))
-                            Text(repo.language, fontSize = 11.sp, color = c.textTertiary)
                         }
-                    }
-                    // 星标数
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Default.Star, null, tint = Yellow, modifier = Modifier.size(12.dp))
-                        Text(repo.stars.toString(), fontSize = 11.sp, color = c.textTertiary)
-                    }
-                    // forks数
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Default.Share, null, tint = c.textTertiary, modifier = Modifier.size(12.dp))
-                        Text(repo.forks.toString(), fontSize = 11.sp, color = c.textTertiary)
-                    }
-                    // 所属列表数量提示
-                    if (repo.listIds.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Icon(Icons.Default.Bookmark, null, tint = Yellow.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
-                            Text("${repo.listIds.size}个列表", fontSize = 10.sp, color = c.textTertiary)
+                        LaunchedEffect(isAtBottom.value) {
+                            if (isAtBottom.value && state.hasNextPage && !state.loadingMore) {
+                                vm.loadMoreRepos()
+                            }
                         }
-                    }
-                    // 打开的 Issues 数（> 0 才显示，与远程仓库卡片一致）
-                    if (repo.openIssues > 0) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Icon(Icons.Default.ErrorOutline, null, tint = Green, modifier = Modifier.size(12.dp))
-                            Text("${repo.openIssues}", fontSize = 11.sp, color = Green)
+
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(repos, key = { it.id }) { repo ->
+                                SwipeableRepoCard(
+                                    repo = repo,
+                                    onClick = { onRepoClick(repo.owner.login, repo.name) },
+                                    onDelete = { vm.deleteRepo(repo.owner.login, repo.name) },
+                                    onRename = { newName -> vm.renameRepo(repo.owner.login, repo.name, newName) },
+                                    onEdit = { desc, site, topics -> vm.editRepo(repo.owner.login, repo.name, desc, site, topics) },
+                                    c = c,
+                                    canManage = listPermission.canManageRepos,
+                                    onForkedRepoClick = { owner, name -> onRepoClick(owner, name) },
+                                    onArchive = if (listPermission.canManageRepos) { { vm.archiveRepo(repo.owner.login, repo.name) } } else null,
+                                    onUnarchive = if (listPermission.canManageRepos) { { vm.unarchiveRepo(repo.owner.login, repo.name) } } else null,
+                                )
+                            }
+                            if (state.loadingMore) {
+                                item {
+                                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Coral
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                // 右侧固定区域
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // 默认分支标签（与远程仓库卡片一致）
-                    if (repo.defaultBranch.isNotBlank()) {
-                        Text(
-                            text = repo.defaultBranch,
-                            fontSize = 10.5.sp, color = BlueColor,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier
-                                .background(BlueDim, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-            // topics
-            if (repo.topics.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    repo.topics.forEach { topic ->
-                        Text(
-                            text = topic,
-                            fontSize = 9.sp,
-                            color = c.textTertiary,
-                            modifier = Modifier
-                                .background(BlueDim, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                            maxLines = 1
-                        )
                     }
                 }
             }
@@ -843,7 +400,6 @@ private fun RepoCardContent(
     onArchive: (() -> Unit)?,
     onUnarchive: (() -> Unit)?,
     c: GmColors,
-    extraActions: @Composable (() -> Unit)? = null,
     onForkedRepoClick: ((String, String) -> Unit)? = null,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -901,8 +457,6 @@ private fun RepoCardContent(
                     }
                 }
             }
-            // 星标模式下注入自定义按钮（如分类管理三点菜单）
-            extraActions?.invoke()
             Box {
                 IconButton(onClick = { showMenu = true }, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.MoreVert, null, tint = c.textTertiary, modifier = Modifier.size(16.dp))

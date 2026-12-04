@@ -25,7 +25,6 @@ data class HomeState(
     val repoCount: Int = 0,
     val orgs: List<GHOrg> = emptyList(),
     val orgCount: Int = 0,
-    val starredCount: Int = 0,
     val showOrgPicker: Boolean = false,
     val isCurrentUser: Boolean = true,
     val refreshing: Boolean = false,
@@ -106,7 +105,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 LogManager.i(tag, "🔄 启动 4 个子协程加载数据, 实例ID: $instanceId")
                 launch { loadRepoCount(login) }
                 launch { loadPinnedRepos(user.login) }
-                launch { loadStarredCount(login) }
                 launch { loadOrgs(login) }
             } catch (e: Exception) {
                 LogManager.e(tag, "❌ 加载主页失败, 实例ID: $instanceId", e)
@@ -135,18 +133,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val token = tokenStorage.accessToken.first() ?: return
             _state.update { it.copy(pinnedRepos = GraphQLClient.getPinnedRepos(token, login)) }
         } catch (e: Exception) { LogManager.w(tag, "置顶仓库失败: ${e.message}") }
-    }
-
-    private suspend fun loadStarredCount(login: String?) {
-        try {
-            val token = tokenStorage.accessToken.first() ?: return
-            val count = if (login == null) {
-                GraphQLClient.getStarredCount(token)
-            } else {
-                GraphQLClient.getUserStarredCount(token, login)
-            }
-            _state.update { it.copy(starredCount = count) }
-        } catch (e: Exception) { LogManager.w(tag, "星标数失败: ${e.message}") }
     }
 
     private suspend fun loadOrgs(login: String?) {
