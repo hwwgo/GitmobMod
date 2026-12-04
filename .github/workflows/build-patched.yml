@@ -52,7 +52,9 @@ jobs:
           }
 
           # 已经是最新版本（蓝紫配色 + 新图标）→ 直接编译
-          if grep -q "0xFF6C5CE7" "$COLOR"; then
+          # 优先看稳定标记 gitmobmod-patched-0009（改配色也不会失效）；
+          # 兼容老源码：0xFF6C5CE7 = 旧版主色，0xFF8879F2 = 2.0 调浅后的主色
+          if grep -qE "gitmobmod-patched-0009|0xFF6C5CE7|0xFF8879F2" "$COLOR"; then
             echo "源码已是最新版本，跳过打补丁"
             rm -rf "$LOCAL_UI" "$LOCAL_PKG"
             git reset
