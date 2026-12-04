@@ -41,7 +41,6 @@ import com.gitmob.android.ui.theme.Coral
 import com.gitmob.android.ui.theme.Green
 import com.gitmob.android.ui.theme.LocalGmColors
 import io.github.rosemoe.sora.widget.CodeEditor
-import kotlinx.coroutines.launch
 
 /**
  * 编辑/新建文件的模式

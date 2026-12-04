@@ -36,8 +36,6 @@ import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
 import com.gitmob.android.util.LogManager
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1072,34 +1070,12 @@ fun DeleteDiscussionDialog(
     )
 }
 
-private fun formatDate(dateStr: String): String {
-    return try {
-        val date = OffsetDateTime.parse(dateStr)
-        val localDateTime = date.atZoneSameInstant(java.time.ZoneId.systemDefault())
-        val formatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm")
-        localDateTime.format(formatter)
-    } catch (_: Exception) {
-        dateStr
-    }
-}
 
-private fun shareDiscussion(context: Context, discussion: GHDiscussion) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, discussion.url)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Discussion")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享讨论"))
-}
+private fun shareDiscussion(context: Context, discussion: GHDiscussion) =
+    shareText(context, discussion.url, "GitHub Discussion", "分享讨论")
 
-private fun shareComment(context: Context, comment: GHDiscussionComment) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, comment.url)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Discussion Comment")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享评论"))
-}
+private fun shareComment(context: Context, comment: GHDiscussionComment) =
+    shareText(context, comment.url, "GitHub Discussion Comment", "分享评论")
 
 /** 讨论编辑历史类型 */
 sealed class DiscussionEditHistoryType {

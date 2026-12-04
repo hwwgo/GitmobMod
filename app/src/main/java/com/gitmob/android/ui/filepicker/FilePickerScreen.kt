@@ -6,7 +6,6 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,8 +68,6 @@ fun BookmarkPath.resolveIcon(): ImageVector = when (iconKey.orEmpty()) {
     "BookmarkAdded"  -> Icons.Default.BookmarkAdded
     else             -> Icons.Default.Folder
 }
-
-private fun defaultBookmarks(rootEnabled: Boolean): List<BookmarkPath> = emptyList()
 
 enum class PickerMode { DIRECTORY, MULTI_FILE, SINGLE_FILE }
 enum class SortType { NAME, DATE, SIZE, TYPE }
@@ -1021,7 +1019,7 @@ fun FilePickerScreen(
                         Spacer(Modifier.width(6.dp))
                     }
                     IconButton(onClick = { showMoreMenu = true }) {
-                        Icon(Icons.Default.Sort, null, tint = onBgSecondary)
+                        Icon(Icons.AutoMirrored.Filled.Sort, null, tint = onBgSecondary)
                     }
                     IconButton(onClick = { newDirDialog = true }) {
                         Icon(Icons.Default.CreateNewFolder, null, tint = accentColor)
@@ -1231,33 +1229,6 @@ fun FilePickerScreen(
 }
 
 // ─── 子组件 ────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun BookmarkItem(
-    bm: BookmarkPath, selected: Boolean,
-    onClick: () -> Unit, onRemove: (() -> Unit)?, c: GmColors,
-) {
-    val bg   = if (selected) CoralDim else Color.Transparent
-    val tint = when {
-        selected          -> Coral
-        bm.requiresRoot   -> BlueColor
-        else              -> c.textTertiary
-    }
-    Box(
-        modifier = Modifier.fillMaxWidth().background(bg)
-            .clickable(onClick = onClick).padding(vertical = 8.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(bm.resolveIcon(), null, tint = tint, modifier = Modifier.size(20.dp))
-            Text(bm.label, fontSize = 9.sp, color = tint, maxLines = 1)
-            if (bm.isCustom && onRemove != null) {
-                Text("×", fontSize = 10.sp, color = RedColor,
-                    modifier = Modifier.clickable { onRemove() }.padding(top = 1.dp))
-            }
-        }
-    }
-}
 
 @Composable
 private fun BookmarkItemHorizontal(

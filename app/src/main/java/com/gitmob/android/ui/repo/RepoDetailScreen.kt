@@ -2,10 +2,8 @@
 
 package com.gitmob.android.ui.repo
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,13 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Outbound
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -32,11 +28,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,46 +40,28 @@ import com.gitmob.android.ui.theme.*
 import com.gitmob.android.ui.filepicker.FilePickerScreen
 import com.gitmob.android.ui.filepicker.PickerMode
 import com.gitmob.android.util.LogManager
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
-import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
-
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.runtime.snapshots.SnapshotStateMap
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.layout.defaultMinSize
-import okhttp3.Request
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gitmob.android.feature.upload.RepoSnapshotLoader
+import com.gitmob.android.feature.upload.UploadPlan
+import com.gitmob.android.feature.upload.UploadReviewSheetV2
+import com.gitmob.android.feature.upload.UploadSettings
+import com.gitmob.android.feature.upload.ZipImporter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,7 +143,7 @@ fun RepoDetailScreen(
     var showUploadFilePicker   by remember { mutableStateOf(false) }
     var showUploadZipPicker    by remember { mutableStateOf(false) }
     // zip 上传：计划（覆盖/新增/缺失）与结构分析状态（只有 zip 走这套逻辑）
-    var uploadPlan      by remember { mutableStateOf<com.gitmob.android.feature.upload.UploadPlan?>(null) }
+    var uploadPlan      by remember { mutableStateOf<UploadPlan?>(null) }
     var uploadAnalyzing by remember { mutableStateOf(false) }
     val uploadScope = rememberCoroutineScope()
 
@@ -179,16 +155,16 @@ fun RepoDetailScreen(
         uploadScope.launch {
             val result = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val snapshot = com.gitmob.android.feature.upload.RepoSnapshotLoader
+                    val snapshot = RepoSnapshotLoader
                         .load(owner, repoName, branch)
-                    com.gitmob.android.feature.upload.ZipImporter.cleanupStale(context)
-                    com.gitmob.android.feature.upload.ZipImporter.analyze(
+                    ZipImporter.cleanupStale(context)
+                    ZipImporter.analyze(
                         context = context,
                         zipPath = zipPath,
                         targetDir = repoBase,
                         snapshot = snapshot,
-                        defaultOverwrite = com.gitmob.android.feature.upload.UploadSettings.defaultOverwrite(context),
-                        mirrorThreshold = com.gitmob.android.feature.upload.UploadSettings.mirrorThreshold(context),
+                        defaultOverwrite = UploadSettings.defaultOverwrite(context),
+                        mirrorThreshold = UploadSettings.mirrorThreshold(context),
                     )
                 }
             }
@@ -306,9 +282,6 @@ fun RepoDetailScreen(
                     IconButton(onClick = handleTopBarBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.textSecondary) }
                 },
                 actions = {
-                    IconButton(onClick = { vm.loadAll(forceRefresh = true) }) {
-                        Icon(Icons.Default.Refresh, null, tint = c.textSecondary)
-                    }
                     Box {
                         // 所有人都能看到设置按钮
                         IconButton(onClick = { showSettingsMenu = true }) {
@@ -1764,7 +1737,7 @@ fun RepoDetailScreen(
         FilePickerScreen(
             title       = "选择要上传的文件",
             mode        = PickerMode.MULTI_FILE,
-            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
+            initialPath = UploadSettings.pickerStartDir(context),
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { _, files ->
@@ -1788,7 +1761,7 @@ fun RepoDetailScreen(
         FilePickerScreen(
             title       = "选择要上传的文件夹",
             mode        = PickerMode.DIRECTORY,
-            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
+            initialPath = UploadSettings.pickerStartDir(context),
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { localDir, _ ->
@@ -1807,7 +1780,7 @@ fun RepoDetailScreen(
         FilePickerScreen(
             title       = "选择要导入的 ZIP",
             mode        = PickerMode.SINGLE_FILE,
-            initialPath = com.gitmob.android.feature.upload.UploadSettings.pickerStartDir(context),
+            initialPath = UploadSettings.pickerStartDir(context),
             rootEnabled = false,
             detectGitRepos = false,
             allowedExtensions = listOf("zip"),
@@ -1843,7 +1816,7 @@ fun RepoDetailScreen(
     // ── ZIP 导入预览 Sheet（覆盖/新增/缺失 + 镜像/清空）──────────────────────
     val currentUploadPlan = uploadPlan
     if (showUploadReviewSheet && currentUploadPlan != null) {
-        com.gitmob.android.feature.upload.UploadReviewSheetV2(
+        UploadReviewSheetV2(
             plan = currentUploadPlan,
             c = c,
             onConfirm = { selected, replaceAll, message ->
@@ -1853,14 +1826,14 @@ fun RepoDetailScreen(
                     entries = selected,
                     replaceAll = replaceAll,
                     commitMessage = message,
-                    onSuccess = { com.gitmob.android.feature.upload.ZipImporter.cleanup(currentUploadPlan) },
-                    onError = { com.gitmob.android.feature.upload.ZipImporter.cleanup(currentUploadPlan) },
+                    onSuccess = { ZipImporter.cleanup(currentUploadPlan) },
+                    onError = { ZipImporter.cleanup(currentUploadPlan) },
                 )
             },
             onDismiss = {
                 showUploadReviewSheet = false
                 uploadPlan = null
-                com.gitmob.android.feature.upload.ZipImporter.cleanup(currentUploadPlan)
+                ZipImporter.cleanup(currentUploadPlan)
             },
         )
     }
@@ -2453,36 +2426,6 @@ fun FilesTab(
     }
 }
 
-/**
- * Issues标签页组件
- * 
- * @param state 仓库详情状态
- * @param c 颜色主题
- * @param vm 仓库详情ViewModel
- * @param onRefresh 刷新回调
- */
-internal fun formatSize(bytes: Long): String = when {
-    bytes < 1024L        -> "${bytes}B"
-    bytes < 1024L * 1024 -> "${bytes / 1024}KB"
-    bytes < 1024L * 1024 * 1024 -> "${bytes / 1024 / 1024}MB"
-    else -> "${bytes / 1024 / 1024 / 1024}GB"
-}
-
-private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-
-internal fun repoFormatDate(iso: String): String = try {
-    val odt = OffsetDateTime.parse(iso)
-    // 转换为北京时间（UTC+8），GitHub API 返回 UTC/带偏移时间
-    val beijing = odt.atZoneSameInstant(java.time.ZoneId.of("Asia/Shanghai"))
-    beijing.format(dateFormatter)
-} catch (_: Exception) {
-    iso
-}
-
-internal fun isColorLight(color: Color): Boolean {
-    val luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
-    return luminance > 0.5
-}
 
 // ─── 星标用户列表弹窗 ────────────────────────────────────────────────────────
 

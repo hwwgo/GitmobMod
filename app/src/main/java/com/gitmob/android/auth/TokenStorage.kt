@@ -2,10 +2,7 @@ package com.gitmob.android.auth
 
 import android.content.Context
 import com.gitmob.android.util.EncryptedPreferences
-import com.gitmob.android.util.LogManager
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** 主题模式：0=浅色(默认) 1=深色 2=跟随系统 */

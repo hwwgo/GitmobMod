@@ -25,6 +25,10 @@ import kotlinx.coroutines.withContext
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import com.gitmob.android.feature.upload.UploadEntry
+import com.gitmob.android.feature.upload.UploadExecutor
+import com.gitmob.android.feature.upload.UploadStage
+import com.gitmob.android.feature.upload.UploadStatus
 
 class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(app) {
 
@@ -654,23 +658,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         }
     }
 
-    // ─── PR 详情：加载 ───────────────────────────────────────────────────────
-
-    fun openPRDetail(pr: GHPullRequest) = viewModelScope.launch {
-        _state.update { it.copy(selectedPR = pr, prDetailLoading = true, prReviews = emptyList(), prComments = emptyList()) }
-        try {
-            val reviews  = repository.getPRReviews(owner, currentRepoName, pr.number)
-            val comments = repository.getPRComments(owner, currentRepoName, pr.number)
-            // 刷新 PR 本身（获取最新 mergeable 状态）
-            val freshPR  = repository.getPRDetail(owner, currentRepoName, pr.number)
-            _state.update { it.copy(selectedPR = freshPR, prReviews = reviews, prComments = comments, prDetailLoading = false) }
-        } catch (_: Exception) {
-            _state.update { it.copy(prDetailLoading = false) }
-        }
-    }
-
-    fun closePRDetail() { _state.update { it.copy(selectedPR = null, prReviews = emptyList(), prComments = emptyList(), prOpResult = null) } }
-
     fun clearPROpResult() { _state.update { it.copy(prOpResult = null) } }
 
     // ─── PR 操作 ─────────────────────────────────────────────────────────────
@@ -957,20 +944,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     }
 
     /**
-     * 获取所有受理人
-     */
-    fun getAllAssignees(): Set<String> {
-        return emptySet()
-    }
-
-    /**
-     * 获取所有里程碑
-     */
-    fun getAllMilestones(): Set<String> {
-        return emptySet()
-    }
-
-    /**
      * 设置Issue状态筛选
      */
     fun setIssueStatusFilter(status: IssueStatusFilter) {
@@ -1215,22 +1188,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
             onSuccess()
         } catch (e: Exception) {
             _state.update { it.copy(toast = "取消归档失败：${e.message}") }
-        }
-    }
-
-    fun checkNameAvailability(
-        owner: String,
-        name: String,
-        onResult: (Boolean) -> Unit,
-    ) {
-        viewModelScope.launch {
-            try {
-                val exists = repository.checkRepoExists(owner, name)
-                // exists == true 表示已存在；我们需要“可用”= false
-                onResult(!exists)
-            } catch (_: Exception) {
-                onResult(false)
-            }
         }
     }
 
@@ -2088,20 +2045,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         }
     }
 
-    fun loadWorkflowLogs(runId: Long) = viewModelScope.launch {
-        _state.update { it.copy(workflowLogsLoading = true, workflowLogs = null) }
-        try {
-            val logs = repository.getWorkflowLogs(owner, currentRepoName, runId)
-            _state.update { it.copy(workflowLogs = logs, workflowLogsLoading = false) }
-        } catch (e: Exception) {
-            _state.update { it.copy(workflowLogs = null, workflowLogsLoading = false, toast = "加载日志失败：${e.message}") }
-        }
-    }
-
-    fun clearWorkflowLogs() {
-        _state.update { it.copy(workflowLogs = null) }
-    }
-
     fun loadWorkflowInputs(workflowPath: String) = viewModelScope.launch {
         _state.update { it.copy(workflowInputsLoading = true, workflowInputs = emptyList()) }
         try {
@@ -2147,98 +2090,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
             }
             _state.update { it.copy(toast = "操作成功") }
             onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "操作失败：${e.message}") }
-        }
-    }
-
-    /**
-     * 使用 Git Tree API 创建符号链接
-     */
-    fun createSymlinkWithGitTree(
-        path: String,
-        targetPath: String,
-        message: String,
-        onSuccess: () -> Unit = {},
-    ) = viewModelScope.launch {
-        try {
-            val success = repository.createSymlink(
-                owner = owner,
-                repo = currentRepoName,
-                branch = _state.value.currentBranch,
-                path = path,
-                targetPath = targetPath,
-                message = message
-            )
-            if (success) {
-                loadContents(_state.value.currentPath, forceRefresh = true)
-                _state.update { it.copy(toast = "符号链接创建成功") }
-                onSuccess()
-            } else {
-                _state.update { it.copy(toast = "符号链接创建失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "操作失败：${e.message}") }
-        }
-    }
-
-    /**
-     * 使用 Git Tree API 创建子模块
-     */
-    fun createSubmoduleWithGitTree(
-        submodulePath: String,
-        submoduleUrl: String,
-        submoduleCommitSha: String,
-        message: String,
-        onSuccess: () -> Unit = {},
-    ) = viewModelScope.launch {
-        try {
-            val success = repository.createSubmodule(
-                owner = owner,
-                repo = currentRepoName,
-                branch = _state.value.currentBranch,
-                submodulePath = submodulePath,
-                submoduleUrl = submoduleUrl,
-                submoduleCommitSha = submoduleCommitSha,
-                message = message
-            )
-            if (success) {
-                loadContents(_state.value.currentPath, forceRefresh = true)
-                _state.update { it.copy(toast = "子模块创建成功") }
-                onSuccess()
-            } else {
-                _state.update { it.copy(toast = "子模块创建失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "操作失败：${e.message}") }
-        }
-    }
-
-    /**
-     * 使用 Git Tree API 更新子模块 commit SHA
-     */
-    fun updateSubmoduleCommitWithGitTree(
-        submodulePath: String,
-        newCommitSha: String,
-        message: String,
-        onSuccess: () -> Unit = {},
-    ) = viewModelScope.launch {
-        try {
-            val success = repository.updateSubmoduleCommit(
-                owner = owner,
-                repo = currentRepoName,
-                branch = _state.value.currentBranch,
-                submodulePath = submodulePath,
-                newCommitSha = newCommitSha,
-                message = message
-            )
-            if (success) {
-                loadContents(_state.value.currentPath, forceRefresh = true)
-                _state.update { it.copy(toast = "子模块 commit 已更新") }
-                onSuccess()
-            } else {
-                _state.update { it.copy(toast = "更新失败") }
-            }
         } catch (e: Exception) {
             _state.update { it.copy(toast = "操作失败：${e.message}") }
         }
@@ -2602,7 +2453,7 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
      *   （zip 镜像与“清空仓库后上传”共用这条路径，单 commit 完成、可回滚）
      */
     fun uploadSelection(
-        entries: List<com.gitmob.android.feature.upload.UploadEntry>,
+        entries: List<UploadEntry>,
         replaceAll: Boolean,
         commitMessage: String,
         onSuccess: () -> Unit = {},
@@ -2612,15 +2463,15 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         val repoName = currentRepoName
         // 逐条勾选的「缺失」项 = 要删除的仓库文件；镜像模式下由 replaceAll 统一处理
         val deletePaths = if (replaceAll) emptyList() else entries
-            .filter { it.status == com.gitmob.android.feature.upload.UploadStatus.MISSING }
+            .filter { it.status == UploadStatus.MISSING }
             .map { it.repoPath }
         _state.update {
             it.copy(
                 uploadPhase = UploadPhase.BLOBS,
                 uploadBlobProgress = 0,
                 uploadBlobTotal = entries.count {
-                    it.status != com.gitmob.android.feature.upload.UploadStatus.MISSING &&
-                        it.status != com.gitmob.android.feature.upload.UploadStatus.TOO_LARGE
+                    it.status != UploadStatus.MISSING &&
+                        it.status != UploadStatus.TOO_LARGE
                 },
                 uploadCurrentFile = "",
                 uploadError = null,
@@ -2649,14 +2500,14 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
 
             val items = entries.mapNotNull { entry ->
                 when {
-                    entry.status == com.gitmob.android.feature.upload.UploadStatus.MISSING -> null
-                    entry.status == com.gitmob.android.feature.upload.UploadStatus.TOO_LARGE -> null
-                    entry.status == com.gitmob.android.feature.upload.UploadStatus.UNCHANGED && !replaceAll -> null
-                    else -> com.gitmob.android.feature.upload.UploadExecutor.Item(
+                    entry.status == UploadStatus.MISSING -> null
+                    entry.status == UploadStatus.TOO_LARGE -> null
+                    entry.status == UploadStatus.UNCHANGED && !replaceAll -> null
+                    else -> UploadExecutor.Item(
                         repoPath = entry.repoPath,
                         localPath = entry.localPath.takeIf { it.isNotEmpty() },
                         existingSha = entry.existingSha
-                            .takeIf { entry.status == com.gitmob.android.feature.upload.UploadStatus.UNCHANGED },
+                            .takeIf { entry.status == UploadStatus.UNCHANGED },
                         mode = entry.mode,
                     )
                 }
@@ -2667,7 +2518,7 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                 return@launch
             }
 
-            com.gitmob.android.feature.upload.UploadExecutor.execute(
+            UploadExecutor.execute(
                 owner = owner,
                 repo = repoName,
                 branch = branch,
@@ -2678,10 +2529,10 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                 deletePaths = deletePaths,
                 onStage = { stage, done, total, name ->
                     val phase = when (stage) {
-                        com.gitmob.android.feature.upload.UploadStage.BLOBS -> UploadPhase.BLOBS
-                        com.gitmob.android.feature.upload.UploadStage.TREE -> UploadPhase.TREE
-                        com.gitmob.android.feature.upload.UploadStage.COMMIT -> UploadPhase.COMMIT
-                        com.gitmob.android.feature.upload.UploadStage.REF -> UploadPhase.REF
+                        UploadStage.BLOBS -> UploadPhase.BLOBS
+                        UploadStage.TREE -> UploadPhase.TREE
+                        UploadStage.COMMIT -> UploadPhase.COMMIT
+                        UploadStage.REF -> UploadPhase.REF
                     }
                     _state.update {
                         it.copy(

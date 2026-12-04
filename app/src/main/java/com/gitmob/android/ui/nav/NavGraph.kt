@@ -13,7 +13,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,19 +28,13 @@ import com.gitmob.android.auth.ThemeMode
 import com.gitmob.android.api.ApiClient
 import com.gitmob.android.auth.TokenStorage
 import com.gitmob.android.data.RepoRepository
-import kotlinx.coroutines.runBlocking
 import com.gitmob.android.ui.common.ErrorBox
 import com.gitmob.android.ui.common.LoadingBox
 import com.gitmob.android.ui.create.CreateRepoScreen
-import com.gitmob.android.ui.filepicker.FilePickerScreen
-import com.gitmob.android.ui.filepicker.PickerMode
 import com.gitmob.android.ui.login.LoginScreen
 import com.gitmob.android.ui.repo.IssueDetailScreen
-import com.gitmob.android.ui.repo.IssueDetailViewModel
 import com.gitmob.android.ui.repo.PRDetailScreen
-import com.gitmob.android.ui.repo.PRDetailViewModel
 import com.gitmob.android.ui.repo.DiscussionDetailScreen
-import com.gitmob.android.ui.repo.DiscussionDetailViewModel
 import com.gitmob.android.ui.repo.RepoDetailScreen
 import com.gitmob.android.ui.repo.RepoDetailViewModel
 import com.gitmob.android.ui.home.HomeScreen
@@ -68,8 +61,6 @@ import com.gitmob.android.ui.common.GmDivider
 import androidx.compose.foundation.background
 import com.gitmob.android.ui.theme.Green
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import com.gitmob.android.util.LogManager
  

@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1421,7 +1420,7 @@ private fun PRHeader(pr: GHPullRequest, c: GmColors) {
             Text(pr.user.login, fontSize = 12.sp, color = c.textSecondary, fontWeight = FontWeight.Medium)
             Text("·", fontSize = 12.sp, color = c.textTertiary)
             Text(
-                try { repoFormatDate(pr.createdAt) } catch (_: Exception) { pr.createdAt },
+                repoFormatDate(pr.createdAt),
                 fontSize = 12.sp, color = c.textTertiary,
             )
         }
@@ -1720,42 +1719,6 @@ private fun PRActionButton(
 // 审查条目
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Composable
-private fun ReviewItem(review: GHReview, c: GmColors) {
-    val (color, label) = when (review.state) {
-        "APPROVED"          -> Pair(Green, "批准")
-        "CHANGES_REQUESTED" -> Pair(Color(0xFFF85149), "请求修改")
-        "DISMISSED"         -> Pair(c.textTertiary, "已撤销")
-        else                -> Pair(c.textSecondary, "评论")
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(c.bgCard, RoundedCornerShape(10.dp))
-            .padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AsyncImage(
-            model = review.user.avatarUrl?.let { if (it.contains("?")) "$it&s=32" else "$it?s=32" },
-            contentDescription = null,
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(c.bgItem),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(review.user.login, fontSize = 12.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
-                Text(label, fontSize = 11.sp, color = color, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp))
-            }
-            if (!review.body.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(review.body, fontSize = 12.sp, color = c.textSecondary, lineHeight = 18.sp)
-            }
-        }
-    }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // 评论条目
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1809,7 +1772,7 @@ private fun ReviewItemAsComment(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            try { repoFormatDate(review.submittedAt ?: "") } catch (_: Exception) { "" },
+                            repoFormatDate(review.submittedAt ?: ""),
                             fontSize = 12.sp,
                             color = c.textTertiary,
                         )
@@ -1967,7 +1930,7 @@ private fun PRCommentItem(
                         }
                     }
                     Text(
-                        try { repoFormatDate(comment.createdAt) } catch (_: Exception) { "" },
+                        repoFormatDate(comment.createdAt),
                         fontSize = 12.sp,
                         color = c.textTertiary,
                     )
@@ -2282,51 +2245,15 @@ private fun RequestReviewerDialog(
 // 辅助 Composable
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Composable
-private fun SectionTitle(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, c: GmColors) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, null, tint = c.textTertiary, modifier = Modifier.size(15.dp))       
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.textSecondary)
-    }
-}
+private fun sharePR(context: Context, pr: GHPullRequest) =
+    shareText(context, pr.htmlUrl, "GitHub Pull Request", "分享 PR")
 
-private fun sharePR(context: Context, pr: GHPullRequest) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, pr.htmlUrl)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Pull Request")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享 PR"))
-}
+private fun shareComment(context: Context, comment: GHComment) =
+    shareText(context, comment.htmlUrl, "GitHub Comment", "分享评论")
 
-private fun shareComment(context: Context, comment: GHComment) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, comment.htmlUrl)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Comment")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享评论"))
-}
+private fun shareReview(context: Context, review: GHReview) =
+    shareText(context, review.htmlUrl, "GitHub Review", "分享审查")
 
-private fun shareReview(context: Context, review: GHReview) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, review.htmlUrl)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Review")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享审查"))
-}
-
-private fun formatDate(dateStr: String): String {
-    return try {
-        val date = java.time.OffsetDateTime.parse(dateStr)
-        val localDateTime = date.atZoneSameInstant(java.time.ZoneId.systemDefault())
-        val formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm")
-        localDateTime.format(formatter)
-    } catch (_: Exception) {
-        dateStr
-    }
-}
 
 /**
  * 评论输入底部弹窗

@@ -5,7 +5,6 @@ package com.gitmob.android.feature.upload
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
@@ -82,14 +80,14 @@ fun UploadReviewSheetV2(
     val checked = remember(plan) {
         mutableStateMapOf<String, Boolean>().apply {
             plan.entries.forEach { entry ->
-                // 只有超限文件不能选；「缺失」项也可以勾，勾上就表示删除该文件
+                // 只有超限文件不能选；「缺失」项也可以勾，勾上就表示删除文件
                 put(entry.repoPath, entry.status != UploadStatus.TOO_LARGE && entry.defaultChecked)
             }
         }
     }
     var replaceAll by remember(plan) { mutableStateOf(false) }
     var showDangerConfirm by remember { mutableStateOf(false) }
-    var message by remember(plan) { mutableStateOf(defaultCommitMessage(plan)) }
+    var message by remember(plan) { mutableStateOf(defaultCommitMessage(plan, UploadSummary())) }
     var messageEdited by remember(plan) { mutableStateOf(false) }
 
     val ordered = remember(plan) {
@@ -105,16 +103,26 @@ fun UploadReviewSheetV2(
     val selectedExisting = selected.count {
         it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED
     }
-    val uploadCount = selected.count { it.status != UploadStatus.MISSING }
+    // 真正会被写入的文件数（未变化的文件不产生提交，不计入）
+    val uploadCount = selected.count {
+        it.status == UploadStatus.NEW || it.status == UploadStatus.MODIFIED
+    }
     val manualDeleteCount = if (replaceAll) 0 else selected.count { it.status == UploadStatus.MISSING }
     val deleteCount = if (replaceAll) {
         (plan.repoFileCount - selectedExisting).coerceAtLeast(0)
     } else {
         manualDeleteCount
     }
+    // 提交信息按「本次真正会发生的事」统计：
+    // 新增 = 勾选的新文件；覆盖 = 勾选的已存在且内容不同；删除 = 镜像差额或手动勾选的缺失项
+    val summary = UploadSummary(
+        newCount = selected.count { it.status == UploadStatus.NEW },
+        overwriteCount = selected.count { it.status == UploadStatus.MODIFIED },
+        deleteCount = deleteCount,
+    )
     // 还没手动改过提交信息时，让默认文案跟着勾选结果走（例如勾上删除后补上「删除 N」）
-    LaunchedEffect(uploadCount, manualDeleteCount) {
-        if (!messageEdited) message = defaultCommitMessage(plan, manualDeleteCount)
+    LaunchedEffect(summary) {
+        if (!messageEdited) message = defaultCommitMessage(plan, summary)
     }
     val uncheckedExisting = if (replaceAll) {
         plan.entries.count {
@@ -330,12 +338,12 @@ fun UploadReviewSheetV2(
                 Button(
                     onClick = {
                         when {
-                            uploadCount == 0 && manualDeleteCount == 0 -> Unit
+                            uploadCount == 0 && deleteCount == 0 -> Unit
                             replaceAll -> showDangerConfirm = true
-                            else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan, manualDeleteCount) })
+                            else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan, summary) })
                         }
                     },
-                    enabled = uploadCount > 0 || manualDeleteCount > 0,
+                    enabled = uploadCount > 0 || deleteCount > 0,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (replaceAll || onlyDeleting) DANGER else Coral,
@@ -388,7 +396,7 @@ fun UploadReviewSheetV2(
                 Button(
                     onClick = {
                         showDangerConfirm = false
-                        onConfirm(selected, true, message.ifBlank { defaultCommitMessage(plan, deleteCount) })
+                        onConfirm(selected, true, message.ifBlank { defaultCommitMessage(plan, summary) })
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DANGER),
                 ) { Text("确认删除并上传") }
@@ -410,7 +418,7 @@ private fun UploadEntryRow(
     c: GmColors,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    // 缺失项也允许勾选 —— 勾上即「删除该文件」
+    // 缺失项也允许勾选 —— 勾上即删除文件
     val selectable = entry.status != UploadStatus.TOO_LARGE
     Row(
         modifier = Modifier
@@ -479,10 +487,10 @@ private fun statusLabel(status: UploadStatus, replaceAll: Boolean, checked: Bool
     UploadStatus.NEW -> "新增"
     UploadStatus.MODIFIED -> "覆盖"
     UploadStatus.UNCHANGED -> "未变化"
-    // 勾选缺失项 = 删除该文件；镜像模式下一律显示「将删除」
+    // 勾选缺失项 = 删除文件；镜像模式下一律显示「将删除」
     UploadStatus.MISSING -> when {
         replaceAll -> "将删除"
-        checked -> "删除该文件"
+        checked -> "删除文件"
         else -> "缺失"
     }
     UploadStatus.TOO_LARGE -> "超限"
@@ -496,17 +504,29 @@ private fun statusColor(status: UploadStatus): Color = when (status) {
     UploadStatus.TOO_LARGE -> DANGER
 }
 
-private fun defaultCommitMessage(plan: UploadPlan, deleteCount: Int = 0): String {
+/**
+ * 本次提交实际会发生的变更（按勾选结果统计，而不是按 zip 的全量差异）。
+ */
+private data class UploadSummary(
+    val newCount: Int = 0,
+    val overwriteCount: Int = 0,
+    val deleteCount: Int = 0,
+)
+
+private fun defaultCommitMessage(plan: UploadPlan, summary: UploadSummary): String {
+    val detail = buildList {
+        if (summary.newCount > 0) add("新增 ${summary.newCount} 个")
+        if (summary.overwriteCount > 0) add("覆盖 ${summary.overwriteCount} 个")
+        if (summary.deleteCount > 0) add("删除 ${summary.deleteCount} 个")
+    }
     return if (plan.isZip) {
-        val parts = ArrayList<String>(3)
-        if (plan.newCount > 0) parts.add("新增 ${plan.newCount}")
-        if (plan.modifiedCount > 0) parts.add("覆盖 ${plan.modifiedCount}")
-        if (deleteCount > 0) parts.add("删除 $deleteCount")
-        if (parts.isEmpty()) "导入 zip" else "导入 zip（${parts.joinToString("，")}）"
+        if (detail.isEmpty()) "导入 zip" else "导入 zip（${detail.joinToString("，")}）"
     } else {
-        buildString {
-            append("上传 ${plan.newCount + plan.modifiedCount} 个文件")
-            if (deleteCount > 0) append("，删除 $deleteCount 个")
+        val written = summary.newCount + summary.overwriteCount
+        when {
+            detail.isEmpty() -> "上传文件"
+            written == 0 -> "删除 ${summary.deleteCount} 个文件"
+            else -> "上传 $written 个文件（${detail.joinToString("，")}）"
         }
     }
 }

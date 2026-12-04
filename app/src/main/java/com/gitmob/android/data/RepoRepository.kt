@@ -392,7 +392,7 @@ class RepoRepository {
         owner: String, repo: String, path: String, ref: String
     ): List<GHContent>? = withContext(Dispatchers.IO) {
         try {
-            val branch = api.getBranch(owner, repo, ref) ?: return@withContext null
+            val branch = api.getBranch(owner, repo, ref)
             val commit = api.getGitCommit(owner, repo, branch.commit.sha)
             val tree = api.getGitTree(owner, repo, commit.tree.sha, recursive = 1)
             val prefix = path.trim('/')

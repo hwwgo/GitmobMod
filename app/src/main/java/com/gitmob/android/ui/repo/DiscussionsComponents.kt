@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,18 +19,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.gitmob.android.api.GHDiscussion
 import com.gitmob.android.api.GHDiscussionCategory
 import com.gitmob.android.ui.common.EmptyBox
 import com.gitmob.android.ui.common.GmDivider
-import com.gitmob.android.ui.common.LoadingBox
 import com.gitmob.android.ui.repos.FilterOptionItem
 import com.gitmob.android.ui.repos.RepoFilterBottomSheet
 import com.gitmob.android.ui.theme.*

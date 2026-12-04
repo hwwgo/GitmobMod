@@ -12,7 +12,6 @@ import com.gitmob.android.auth.ThemeMode
 import com.gitmob.android.auth.TokenStorage
 import com.gitmob.android.ui.nav.AppNavGraph
 import com.gitmob.android.ui.theme.GitMobTheme
-import com.gitmob.android.util.GitHubUrlParser
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {

@@ -1,6 +1,5 @@
 package com.gitmob.android.api
 
-import android.content.Context
 import com.gitmob.android.auth.TokenStorage
 import com.gitmob.android.util.LogManager
 import kotlinx.coroutines.flow.MutableSharedFlow

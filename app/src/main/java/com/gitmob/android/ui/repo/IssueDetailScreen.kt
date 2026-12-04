@@ -28,10 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -39,8 +37,6 @@ import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
 import com.gitmob.android.util.EmojiManager
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1127,34 +1123,12 @@ private fun EditCommentDialog(
     }
 }
 
-private fun formatDate(dateStr: String): String {
-    return try {
-        val date = OffsetDateTime.parse(dateStr)
-        val localDateTime = date.atZoneSameInstant(java.time.ZoneId.systemDefault())
-        val formatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm")
-        localDateTime.format(formatter)
-    } catch (_: Exception) {
-        dateStr
-    }
-}
 
-private fun shareComment(context: Context, comment: GHComment) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, comment.htmlUrl)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Comment")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享评论"))
-}
+private fun shareComment(context: Context, comment: GHComment) =
+    shareText(context, comment.htmlUrl, "GitHub Comment", "分享评论")
 
-private fun shareIssue(context: Context, issue: GHIssue) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, issue.htmlUrl)
-        putExtra(Intent.EXTRA_SUBJECT, "GitHub Issue")
-    }
-    context.startActivity(Intent.createChooser(intent, "分享议题"))
-}
+private fun shareIssue(context: Context, issue: GHIssue) =
+    shareText(context, issue.htmlUrl, "GitHub Issue", "分享议题")
 
 /**
  * 评论输入底部弹窗
