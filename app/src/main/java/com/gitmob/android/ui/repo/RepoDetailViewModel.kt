@@ -2610,11 +2610,18 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     ) = viewModelScope.launch {
         val branch = _state.value.currentBranch
         val repoName = currentRepoName
+        // 逐条勾选的「缺失」项 = 要删除的仓库文件；镜像模式下由 replaceAll 统一处理
+        val deletePaths = if (replaceAll) emptyList() else entries
+            .filter { it.status == com.gitmob.android.feature.upload.UploadStatus.MISSING }
+            .map { it.repoPath }
         _state.update {
             it.copy(
                 uploadPhase = UploadPhase.BLOBS,
                 uploadBlobProgress = 0,
-                uploadBlobTotal = entries.size,
+                uploadBlobTotal = entries.count {
+                    it.status != com.gitmob.android.feature.upload.UploadStatus.MISSING &&
+                        it.status != com.gitmob.android.feature.upload.UploadStatus.TOO_LARGE
+                },
                 uploadCurrentFile = "",
                 uploadError = null,
             )
@@ -2654,7 +2661,7 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                     )
                 }
             }
-            if (items.isEmpty()) {
+            if (items.isEmpty() && deletePaths.isEmpty()) {
                 _state.update { it.copy(uploadPhase = UploadPhase.ERROR, uploadError = "没有需要上传的变更") }
                 onError("没有需要上传的变更")
                 return@launch
@@ -2668,6 +2675,7 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
                 items = items,
                 replaceAll = replaceAll,
                 message = commitMessage,
+                deletePaths = deletePaths,
                 onStage = { stage, done, total, name ->
                     val phase = when (stage) {
                         com.gitmob.android.feature.upload.UploadStage.BLOBS -> UploadPhase.BLOBS

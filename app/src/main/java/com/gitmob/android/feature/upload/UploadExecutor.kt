@@ -45,9 +45,11 @@ object UploadExecutor {
         items: List<Item>,
         replaceAll: Boolean,
         message: String,
+        /** 需要从仓库删除的路径（逐条勾选的「缺失」项）；镜像模式下由 replaceAll 统一处理，传空即可 */
+        deletePaths: List<String> = emptyList(),
         onStage: (UploadStage, Int, Int, String) -> Unit,
     ): String {
-        require(items.isNotEmpty()) { "没有要上传的文件" }
+        require(items.isNotEmpty() || deletePaths.isNotEmpty()) { "没有要上传的文件" }
 
         val total = items.size
         val completed = AtomicInteger(0)
@@ -96,6 +98,13 @@ object UploadExecutor {
         val treeItems = items.mapIndexed { index, item ->
             val sha = blobShas[index] ?: throw IllegalStateException("文件未生成 blob：${item.repoPath}")
             GHTreeItem(path = item.repoPath, mode = item.mode, sha = sha)
+        }.toMutableList()
+        // 逐条删除：base_tree 模式下给该路径显式 sha=null，GitHub 会把它从树里移除。
+        // 镜像模式（replaceAll）下 base_tree 为 null，未勾选的路径自然消失，不能再用 null 项。
+        if (!replaceAll && deletePaths.isNotEmpty()) {
+            deletePaths.distinct().forEach { path ->
+                treeItems.add(GHTreeItem(path = path, mode = "100644", type = "blob", delete = true))
+            }
         }
         val baseTree = if (replaceAll) {
             null

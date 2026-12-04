@@ -88,8 +88,9 @@ data class UploadPlan(
     val missingCount: Int get() = entries.count { it.status == UploadStatus.MISSING }
     val tooLargeCount: Int get() = entries.count { it.status == UploadStatus.TOO_LARGE }
 
+    /** 可勾选的条目：超限项无法上传，其余（含 MISSING）都由用户决定 */
     val selectable: List<UploadEntry>
-        get() = entries.filter { it.status != UploadStatus.TOO_LARGE && it.status != UploadStatus.MISSING }
+        get() = entries.filter { it.status != UploadStatus.TOO_LARGE }
 }
 
 /** 上传相关的硬性限制 */

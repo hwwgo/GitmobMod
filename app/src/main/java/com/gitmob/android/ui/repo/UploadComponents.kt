@@ -519,7 +519,10 @@ fun UploadProgressDialog(
                 UploadPhase.DONE -> {
                     Icon(Icons.Default.CheckCircle, null, tint = Green, modifier = Modifier.size(48.dp))
                     Text("上传成功", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
-                    Text("共提交 $blobTotal 个文件", fontSize = 13.sp, color = c.textSecondary)
+                    Text(
+                        if (blobTotal > 0) "共提交 $blobTotal 个文件" else "仓库文件已更新",
+                        fontSize = 13.sp, color = c.textSecondary,
+                    )
                     Button(
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth(),

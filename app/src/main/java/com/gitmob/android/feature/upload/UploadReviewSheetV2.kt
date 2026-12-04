@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,14 +82,15 @@ fun UploadReviewSheetV2(
     val checked = remember(plan) {
         mutableStateMapOf<String, Boolean>().apply {
             plan.entries.forEach { entry ->
-                val selectable = entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING
-                put(entry.repoPath, selectable && entry.defaultChecked)
+                // 只有超限文件不能选；「缺失」项也可以勾，勾上就表示删除该文件
+                put(entry.repoPath, entry.status != UploadStatus.TOO_LARGE && entry.defaultChecked)
             }
         }
     }
     var replaceAll by remember(plan) { mutableStateOf(false) }
     var showDangerConfirm by remember { mutableStateOf(false) }
     var message by remember(plan) { mutableStateOf(defaultCommitMessage(plan)) }
+    var messageEdited by remember(plan) { mutableStateOf(false) }
 
     val ordered = remember(plan) {
         plan.entries.sortedWith(
@@ -103,19 +105,31 @@ fun UploadReviewSheetV2(
     val selectedExisting = selected.count {
         it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED
     }
-    val deleteCount = if (replaceAll) (plan.repoFileCount - selectedExisting).coerceAtLeast(0) else 0
+    val uploadCount = selected.count { it.status != UploadStatus.MISSING }
+    val manualDeleteCount = if (replaceAll) 0 else selected.count { it.status == UploadStatus.MISSING }
+    val deleteCount = if (replaceAll) {
+        (plan.repoFileCount - selectedExisting).coerceAtLeast(0)
+    } else {
+        manualDeleteCount
+    }
+    // 还没手动改过提交信息时，让默认文案跟着勾选结果走（例如勾上删除后补上「删除 N」）
+    LaunchedEffect(uploadCount, manualDeleteCount) {
+        if (!messageEdited) message = defaultCommitMessage(plan, manualDeleteCount)
+    }
     val uncheckedExisting = if (replaceAll) {
         plan.entries.count {
             (it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED) &&
                 checked[it.repoPath] != true
         }
     } else 0
-    val allChecked = selectable.isNotEmpty() && selectable.all { checked[it.repoPath] == true }
+    // 全选只覆盖「上传类」条目：删除是破坏性操作，必须逐条勾选，不能被全选顺带勾上
+    val uploadable = selectable.filter { it.status != UploadStatus.MISSING }
+    val allChecked = uploadable.isNotEmpty() && uploadable.all { checked[it.repoPath] == true }
 
     fun applyReplaceAll(on: Boolean) {
         replaceAll = on
         plan.entries.forEach { entry ->
-            if (entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING) {
+            if (entry.status != UploadStatus.TOO_LARGE) {
                 checked[entry.repoPath] = if (on) true else entry.defaultChecked
             }
         }
@@ -201,19 +215,21 @@ fun UploadReviewSheetV2(
                         .fillMaxWidth()
                         .clickable {
                             val target = !allChecked
-                            selectable.forEach { checked[it.repoPath] = target }
+                            uploadable.forEach { checked[it.repoPath] = target }
                         }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
                         checked = allChecked,
-                        onCheckedChange = { v -> selectable.forEach { checked[it.repoPath] = v } },
+                        onCheckedChange = { v -> uploadable.forEach { checked[it.repoPath] = v } },
                         colors = CheckboxDefaults.colors(checkedColor = Coral),
                     )
-                    Text("全选可上传文件", fontSize = 13.sp, color = c.textPrimary)
+                    Text("全选待上传", fontSize = 13.sp, color = c.textPrimary)
                     Spacer(Modifier.weight(1f))
-                    val selectedBytesText = formatSize(selected.sumOf { it.sizeBytes })
+                    val selectedBytesText = formatSize(
+                        selected.filter { it.status != UploadStatus.MISSING }.sumOf { it.sizeBytes }
+                    )
                     Text(
                         "${selected.size}/${selectable.size} 个  $selectedBytesText",
                         fontSize = 10.sp, color = c.textTertiary,
@@ -283,11 +299,16 @@ fun UploadReviewSheetV2(
                         },
                         fontSize = 10.sp, color = if (uncheckedExisting > 0) Yellow else DANGER,
                     )
+                } else if (manualDeleteCount > 0) {
+                    Text(
+                        "勾选的 $manualDeleteCount 个缺失文件会从仓库删除，删除可通过提交历史回滚",
+                        fontSize = 10.sp, color = DANGER,
+                    )
                 }
 
                 OutlinedTextField(
                     value = message,
-                    onValueChange = { message = it },
+                    onValueChange = { message = it; messageEdited = it.isNotBlank() },
                     label = { Text("Commit 信息") },
                     singleLine = false,
                     minLines = 2,
@@ -305,34 +326,39 @@ fun UploadReviewSheetV2(
                     ),
                 )
 
+                val onlyDeleting = !replaceAll && manualDeleteCount > 0 && uploadCount == 0
                 Button(
                     onClick = {
                         when {
-                            selected.isEmpty() -> Unit
+                            uploadCount == 0 && manualDeleteCount == 0 -> Unit
                             replaceAll -> showDangerConfirm = true
-                            else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan) })
+                            else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan, manualDeleteCount) })
                         }
                     },
-                    enabled = selected.isNotEmpty(),
+                    enabled = uploadCount > 0 || manualDeleteCount > 0,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = if (replaceAll) DANGER else Coral),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (replaceAll || onlyDeleting) DANGER else Coral,
+                    ),
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Icon(
-                        if (replaceAll) Icons.Default.Delete else Icons.Default.CloudUpload,
+                        if (replaceAll || onlyDeleting) Icons.Default.Delete else Icons.Default.CloudUpload,
                         null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (replaceAll) {
-                            if (plan.isZip) {
+                        when {
+                            replaceAll -> if (plan.isZip) {
                                 "镜像上传：保留 ${selected.size} 个，删除 $deleteCount 个"
                             } else {
                                 "清空并上传：保留 ${selected.size} 个，删除 $deleteCount 个"
                             }
-                        } else {
-                            "上传 ${selected.size} 个文件"
+                            manualDeleteCount > 0 && uploadCount > 0 ->
+                                "上传 $uploadCount 个、删除 $manualDeleteCount 个"
+                            manualDeleteCount > 0 -> "删除 $manualDeleteCount 个文件"
+                            else -> "上传 $uploadCount 个文件"
                         },
                         fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     )
@@ -362,7 +388,7 @@ fun UploadReviewSheetV2(
                 Button(
                     onClick = {
                         showDangerConfirm = false
-                        onConfirm(selected, true, message.ifBlank { defaultCommitMessage(plan) })
+                        onConfirm(selected, true, message.ifBlank { defaultCommitMessage(plan, deleteCount) })
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DANGER),
                 ) { Text("确认删除并上传") }
@@ -384,7 +410,8 @@ private fun UploadEntryRow(
     c: GmColors,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val selectable = entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING
+    // 缺失项也允许勾选 —— 勾上即「删除该文件」
+    val selectable = entry.status != UploadStatus.TOO_LARGE
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,7 +427,10 @@ private fun UploadEntryRow(
         Checkbox(
             checked = checked && selectable,
             onCheckedChange = if (selectable) { v -> onCheckedChange(v) } else null,
-            colors = CheckboxDefaults.colors(checkedColor = Coral),
+            // 勾选缺失项 = 删除，用红色勾选框提示破坏性
+            colors = CheckboxDefaults.colors(
+                checkedColor = if (entry.status == UploadStatus.MISSING) DANGER else Coral,
+            ),
             modifier = Modifier.size(20.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -418,7 +448,12 @@ private fun UploadEntryRow(
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(formatSize(entry.sizeBytes), fontSize = 10.sp, color = c.textTertiary)
-            Text(statusLabel(entry.status, replaceAll), fontSize = 9.sp, color = statusColor(entry.status))
+            Text(
+                statusLabel(entry.status, replaceAll, checked),
+                fontSize = 9.sp,
+                color = if (entry.status == UploadStatus.MISSING && checked && !replaceAll) DANGER
+                        else statusColor(entry.status),
+            )
         }
     }
 }
@@ -440,11 +475,16 @@ private fun statusOrder(status: UploadStatus): Int = when (status) {
     UploadStatus.UNCHANGED -> 4  // 无变化：最底下
 }
 
-private fun statusLabel(status: UploadStatus, replaceAll: Boolean): String = when (status) {
+private fun statusLabel(status: UploadStatus, replaceAll: Boolean, checked: Boolean = false): String = when (status) {
     UploadStatus.NEW -> "新增"
     UploadStatus.MODIFIED -> "覆盖"
     UploadStatus.UNCHANGED -> "未变化"
-    UploadStatus.MISSING -> if (replaceAll) "将删除" else "缺失"
+    // 勾选缺失项 = 删除该文件；镜像模式下一律显示「将删除」
+    UploadStatus.MISSING -> when {
+        replaceAll -> "将删除"
+        checked -> "删除该文件"
+        else -> "缺失"
+    }
     UploadStatus.TOO_LARGE -> "超限"
 }
 
@@ -456,14 +496,18 @@ private fun statusColor(status: UploadStatus): Color = when (status) {
     UploadStatus.TOO_LARGE -> DANGER
 }
 
-private fun defaultCommitMessage(plan: UploadPlan): String {
+private fun defaultCommitMessage(plan: UploadPlan, deleteCount: Int = 0): String {
     return if (plan.isZip) {
-        val parts = ArrayList<String>(2)
+        val parts = ArrayList<String>(3)
         if (plan.newCount > 0) parts.add("新增 ${plan.newCount}")
         if (plan.modifiedCount > 0) parts.add("覆盖 ${plan.modifiedCount}")
+        if (deleteCount > 0) parts.add("删除 $deleteCount")
         if (parts.isEmpty()) "导入 zip" else "导入 zip（${parts.joinToString("，")}）"
     } else {
-        "上传 ${plan.newCount + plan.modifiedCount} 个文件"
+        buildString {
+            append("上传 ${plan.newCount + plan.modifiedCount} 个文件")
+            if (deleteCount > 0) append("，删除 $deleteCount 个")
+        }
     }
 }
 

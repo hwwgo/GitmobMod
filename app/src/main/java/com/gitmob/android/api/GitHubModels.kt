@@ -1,6 +1,11 @@
 package com.gitmob.android.api
 
+import com.google.gson.TypeAdapter
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonWriter
+import java.io.IOException
 
 data class GHUser(
     val login: String,
@@ -875,13 +880,55 @@ data class GHCreateBlobRequest(
 data class GHBlobResponse(val sha: String, val url: String)
 
 /** POST /git/trees — 每个文件一个 TreeItem */
+@JsonAdapter(GHTreeItemAdapter::class)
 data class GHTreeItem(
     val path: String,
     val mode: String = "100644",   // 普通文件
     val type: String = "blob",
     val sha: String? = null,        // 子模块用
     val content: String? = null,     // 普通文件/符号链接/.gitmodules用（原始内容，非Base64）
+    /**
+     * 仅 createTree 使用：true 表示「从仓库删除该路径」。
+     * GitHub 要求显式 `"sha": null` 才认作删除，而 Gson 默认会省略 null 字段，
+     * 所以由 [GHTreeItemSerializer] 手写序列化，这个标记本身不参与 JSON。
+     */
+    @Transient val delete: Boolean = false,
 )
+
+/**
+ * 手写 GHTreeItem 的序列化。
+ *
+ * 关键点：GitHub 的 create tree 用 `"sha": null` 表示「删除该路径」，而 Gson 默认
+ * `serializeNulls = false`，JsonSerializer 返回的 JsonNull 也会被丢掉（实测只会生成
+ * `{"path":...,"mode":...,"type":...}`，删除不生效）。所以这里用 TypeAdapter 直接写
+ * JsonWriter，并在这一个对象的作用域内临时打开 serializeNulls，写完立刻恢复，
+ * 不影响其它请求体（别处依赖「null 字段被省略」的语义）。
+ */
+class GHTreeItemAdapter : TypeAdapter<GHTreeItem>() {
+    override fun write(out: JsonWriter, value: GHTreeItem?) {
+        if (value == null) {
+            out.nullValue()
+            return
+        }
+        val old = out.serializeNulls
+        out.serializeNulls = true
+        out.beginObject()
+        out.name("path").value(value.path)
+        out.name("mode").value(value.mode)
+        out.name("type").value(value.type)
+        if (value.delete) {
+            out.name("sha").nullValue()
+        } else {
+            value.sha?.let { out.name("sha").value(it) }
+            value.content?.let { out.name("content").value(it) }
+        }
+        out.endObject()
+        out.serializeNulls = old
+    }
+
+    override fun read(input: JsonReader): GHTreeItem =
+        throw UnsupportedOperationException("GHTreeItem 只用于请求体，不做反序列化")
+}
 data class GHCreateTreeRequest(
     val tree: List<GHTreeItem>,
     @SerializedName("base_tree") val baseTree: String? = null,
