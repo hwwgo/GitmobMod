@@ -1360,6 +1360,20 @@ fun RepoDetailScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("普通文件")
                     }
+                    // 文件夹紧跟在普通文件后面：新建文件 / 新建目录是最常用的两个动作
+                    Button(
+                        onClick = {
+                            showCreateFileTypeMenu = false
+                            newFolderName = ""
+                            showNewFolderDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Yellow)
+                    ) {
+                        Icon(Icons.Default.CreateNewFolder, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("文件夹")
+                    }
                     Button(
                         onClick = {
                             showCreateFileTypeMenu = false
@@ -1393,22 +1407,6 @@ fun RepoDetailScreen(
                         Icon(Icons.Default.AccountTree, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Git 子模块")
-                    }
-                    Button(
-                        onClick = {
-                            showCreateFileTypeMenu = false
-                            newFolderName = ""
-                            showNewFolderDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Yellow,
-                            contentColor = Color(0xFF10131C),
-                        )
-                    ) {
-                        Icon(Icons.Default.CreateNewFolder, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("文件夹")
                     }
                     TextButton(
                         onClick = { showCreateFileTypeMenu = false },

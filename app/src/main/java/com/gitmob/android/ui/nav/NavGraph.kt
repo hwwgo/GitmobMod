@@ -46,10 +46,6 @@ import com.gitmob.android.ui.repo.RepoDetailScreen
 import com.gitmob.android.ui.repo.RepoDetailViewModel
 import com.gitmob.android.ui.home.HomeScreen
 import com.gitmob.android.ui.repos.RepoListScreen
-import com.gitmob.android.ui.search.SearchCategory
-import com.gitmob.android.ui.search.SearchScreen
-import com.gitmob.android.ui.search.SearchResultsScreen
-import com.gitmob.android.ui.search.SearchViewModel
 import com.gitmob.android.ui.settings.SettingsScreen
 import com.gitmob.android.ui.theme.BlueColor
 import com.gitmob.android.ui.theme.Coral
@@ -103,11 +99,6 @@ sealed class Route(val path: String) {
     object EditFile : Route("edit_file/{owner}/{repo}/{branch}?path={path}&mode={mode}&isSymlink={isSymlink}&isSubmodule={isSubmodule}") {
         fun go(owner: String, repo: String, path: String, branch: String, mode: String, isSymlink: Boolean = false, isSubmodule: Boolean = false) =
             "edit_file/$owner/$repo/$branch?path=${URLEncoder.encode(path, "UTF-8")}&mode=$mode&isSymlink=$isSymlink&isSubmodule=$isSubmodule"
-    }
-    object Search : Route("search")
-    object SearchResults : Route("search_results/{query}/{category}") {
-        fun go(query: String, category: SearchCategory) = 
-            "search_results/${URLEncoder.encode(query, "UTF-8")}/${category.name}"
     }
     object UserNavGraph : Route("user_graph") {
         fun go() = "user_graph"
@@ -734,72 +725,6 @@ fun AppNavGraph(
             }
         }
  
-        composable(Route.Search.path) {
-            SearchScreen(
-                onBack = { navController.popBackStack() },
-                onRepoClick = { owner, repo ->
-                    navController.navigate(Route.RepoDetail.go(owner, repo))
-                },
-                onOrgClick = { orgLogin ->
-                    navController.popBackStack()
-                },
-                onUserClick = { login ->
-                    navController.navigate(Route.UserProfile.go(login))
-                },
-                onViewMoreClick = { query, category ->
-                    navController.navigate(Route.SearchResults.go(query, category))
-                },
-                onIssueClick = { owner, repo, number ->
-                    navController.navigate(Route.IssueDetail.go(owner, repo, number))
-                },
-                onPRClick = { owner, repo, number ->
-                    navController.navigate(Route.PRDetail.go(owner, repo, number))
-                },
-                onCodeClick = { owner, repo, path, branch ->
-                    navController.navigate(Route.FileViewer.go(owner, repo, path, branch))
-                }
-            )
-        }
-
-        composable(
-            route = Route.SearchResults.path,
-            arguments = listOf(
-                navArgument("query") { type = NavType.StringType },
-                navArgument("category") { type = NavType.StringType },
-            ),
-        ) { backStackEntry ->
-            val query = URLDecoder.decode(
-                backStackEntry.arguments?.getString("query") ?: "", 
-                "UTF-8"
-            )
-            val categoryName = backStackEntry.arguments?.getString("category") ?: "REPOS"
-            val category = try { SearchCategory.valueOf(categoryName) } catch (e: Exception) { SearchCategory.REPOS }
-            
-            SearchResultsScreen(
-                query = query,
-                category = category,
-                onBack = { navController.popBackStack() },
-                onRepoClick = { owner, repo ->
-                    navController.navigate(Route.RepoDetail.go(owner, repo))
-                },
-                onOrgClick = { orgLogin ->
-                    navController.popBackStack()
-                },
-                onUserClick = { login ->
-                    navController.navigate(Route.UserProfile.go(login))
-                },
-                onIssueClick = { owner, repo, number ->
-                    navController.navigate(Route.IssueDetail.go(owner, repo, number))
-                },
-                onPRClick = { owner, repo, number ->
-                    navController.navigate(Route.PRDetail.go(owner, repo, number))
-                },
-                onCodeClick = { owner, repo, path, branch ->
-                    navController.navigate(Route.FileViewer.go(owner, repo, path, branch))
-                }
-            )
-        }
- 
         // 用户主页
         composable(
             route = Route.UserProfile.path,
@@ -809,10 +734,6 @@ fun AppNavGraph(
             val homeVm: com.gitmob.android.ui.home.HomeViewModel = viewModel()
             
             com.gitmob.android.ui.home.HomeScreen(
-                onSearchClick = { 
-                    LogManager.d("NavGraph", "用户主页点击搜索，login=$login")
-                    navController.navigate(Route.Search.path) 
-                },
                 onSettingsClick = { 
                     LogManager.d("NavGraph", "用户主页点击设置，login=$login")
                     navController.navigate(Route.Settings.path) 

@@ -723,32 +723,4 @@ interface GitHubApi {
         @Path("base") base: String,
         @Path("head") head: String,
     ): GHCompareResult
-
-    // ── Global Search ─────────────────────────────────────────────────────────
-
-    /** 搜索代码 — GET /search/code */
-    @Headers("Accept: application/vnd.github.text-match+json")
-    @GET("search/code")
-    suspend fun searchCode(
-        @Query("q") query: String,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GHSearchResult<GHCodeResult>
-
-    /** 搜索 Issues 或 PR — GET /search/issues（q 中追加 type:issue / type:pr）*/
-    @GET("search/issues")
-    suspend fun searchIssues(
-        @Query("q") query: String,
-        @Query("sort") sort: String = "updated",
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GHSearchResult<GHIssue>
-
-    /** 搜索用户或组织 — GET /search/users（q 中追加 type:user / type:org）*/
-    @GET("search/users")
-    suspend fun searchUsers(
-        @Query("q") query: String,
-        @Query("per_page") perPage: Int = 20,
-        @Query("page") page: Int = 1,
-    ): GHSearchResult<GHSearchUser>
 }

@@ -59,7 +59,6 @@ import com.gitmob.android.util.UpdateManager
 
 @Composable
 fun HomeScreen(
-    onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onRepoClick: (String, String) -> Unit,
     onReposClick: () -> Unit,
@@ -143,9 +142,6 @@ fun HomeScreen(
                 },
                 actions = {
                     if (state.isCurrentUser) {
-                        IconButton(onClick = onSearchClick) {
-                            Icon(Icons.Default.Search, "搜索", tint = c.textSecondary)
-                        }
                         IconButton(onClick = {
                             val url = state.user?.htmlUrl ?: "https://github.com/${state.user?.login ?: ""}"
                             ctx.startActivity(Intent.createChooser(
@@ -157,9 +153,6 @@ fun HomeScreen(
                             Icon(Icons.Default.Settings, "设置", tint = c.textSecondary)
                         }
                     } else {
-                        IconButton(onClick = onSearchClick) {
-                            Icon(Icons.Default.Search, "搜索", tint = c.textSecondary)
-                        }
                         IconButton(onClick = {
                             val url = state.user?.htmlUrl ?: "https://github.com/${state.user?.login ?: ""}"
                             ctx.startActivity(Intent.createChooser(

@@ -201,16 +201,8 @@ fun RepoListScreen(
                             Icon(Icons.Default.Add, null, tint = Coral)
                         }
                     }
-                    // 刷新交给下拉手势（PullToRefreshBox），这里只在加载时显示进度圈
-                    if (state.loading) {
-                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = Coral
-                            )
-                        }
-                    }
+                    // 刷新完全交给下拉手势（PullToRefreshBox），顶栏不再放进度圈，
+                    // 避免下拉时「顶部指示器 + 右上角圆圈」两个转圈同时出现
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
@@ -235,7 +227,7 @@ fun RepoListScreen(
             )
 
             PullToRefreshBox(
-                isRefreshing = false,
+                isRefreshing = state.loading && repos.isNotEmpty(),
                 onRefresh = { vm.loadRepos(forceRefresh = true) },
             ) {
                 when {

@@ -31,7 +31,6 @@ class TokenStorage(private val context: Context) {
         const val BOOKMARKS     = "file_bookmarks_json"
         const val TAB_STEP_BACK = "tab_step_back"
         const val SU_EXEC_MODE  = "su_exec_mode"
-        const val SEARCH_HISTORY = "search_history_json"
     }
 
     val accessToken: Flow<String?> = prefs.getStringFlow(Keys.ACCESS_TOKEN)
@@ -87,26 +86,6 @@ class TokenStorage(private val context: Context) {
 
     suspend fun setSuExecModeCache(mode: Int) {
         prefs.putInt(Keys.SU_EXEC_MODE, mode)
-    }
-
-    // ── 全局搜索历史（最多保留 15 条，JSON 数组格式）──────────────────────────
-    val searchHistoryJson: Flow<String> = prefs.getStringFlow(Keys.SEARCH_HISTORY, "[]").map { it!! }
-
-    suspend fun addSearchHistory(query: String) {
-        if (query.isBlank()) return
-        val raw = prefs.getString(Keys.SEARCH_HISTORY) ?: "[]"
-        val list = raw.removeSurrounding("[", "]")
-            .split(",")
-            .map { it.trim().removeSurrounding("\"") }
-            .filter { it.isNotBlank() && it != query }
-            .toMutableList()
-        list.add(0, query)
-        val trimmed = list.take(15)
-        prefs.putString(Keys.SEARCH_HISTORY, "[" + trimmed.joinToString(",") { "\"$it\"" } + "]")
-    }
-
-    suspend fun clearSearchHistory() {
-        prefs.putString(Keys.SEARCH_HISTORY, "[]")
     }
 
     suspend fun clear() {

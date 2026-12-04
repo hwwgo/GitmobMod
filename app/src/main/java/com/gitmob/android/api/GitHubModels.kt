@@ -923,61 +923,6 @@ enum class ForkSortBy(val displayName: String, val apiValue: String) {
     STARGAZERS("最多星标", "stargazers");
 }
 
-// ── Search: Code ──────────────────────────────────────────────────────────────
-
-/**
- * 代码搜索结果中的仓库信息（精简版，避免 GHRepo 必填字段反序列化失败）
- */
-data class GHCodeRepository(
-    val id: Long,
-    val name: String,
-    @SerializedName("full_name") val fullName: String,
-    @SerializedName("html_url") val htmlUrl: String,
-    val description: String? = null,
-    @SerializedName("private") val isPrivate: Boolean = false,
-    val owner: GHOwner,
-)
-
-/**
- * 代码搜索结果中的文本匹配段落（需要 Accept: text-match 头）
- */
-data class GHTextMatch(
-    val fragment: String = "",
-    val matches: List<GHCodeMatch> = emptyList(),
-)
-
-data class GHCodeMatch(
-    val text: String = "",
-    val indices: List<Int> = emptyList(),
-)
-
-/**
- * /search/code 接口返回的单条代码文件结果
- */
-data class GHCodeResult(
-    val name: String,
-    val path: String,
-    val sha: String,
-    @SerializedName("html_url") val htmlUrl: String,
-    val repository: GHCodeRepository,
-    @SerializedName("text_matches") val textMatches: List<GHTextMatch> = emptyList(),
-)
-
-// ── Search: Users / Orgs ──────────────────────────────────────────────────────
-
-/**
- * /search/users 接口返回的单条用户或组织结果
- */
-data class GHSearchUser(
-    val id: Long = 0,
-    val login: String,
-    val name: String? = null,
-    @SerializedName("avatar_url") val avatarUrl: String?,
-    @SerializedName("html_url") val htmlUrl: String,
-    val type: String = "User",   // "User" | "Organization"
-    val score: Double = 0.0,
-)
-
 /**
  * GitHub Compare API 响应数据模型
  * 用于比较两个分支/提交的差异
