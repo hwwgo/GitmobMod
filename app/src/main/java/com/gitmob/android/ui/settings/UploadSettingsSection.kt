@@ -38,12 +38,10 @@ import com.gitmob.android.ui.theme.Coral
 import com.gitmob.android.ui.theme.GmColors
 import com.gitmob.android.ui.theme.Yellow
 
-private val DANGER = Color(0xFFD32F2F)
-
 /**
  * 设置 → 上传：
  * - 默认覆盖同名文件
- * - 默认勾选缺失文件（勾选即删除）
+ * - 默认删除缺失文件（勾选即删除）
  * - 镜像覆盖率阈值（50-100%，默认 80%）
  */
 @Composable
@@ -97,14 +95,14 @@ fun UploadSettingsSection(c: GmColors) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SIconBox(
-                color = DANGER.copy(alpha = 0.15f),
+                color = Coral.copy(alpha = 0.15f),
                 icon = Icons.Default.Delete,
-                tint = DANGER,
+                tint = Coral,
             )
             Column(Modifier.weight(1f)) {
-                Text("默认勾选缺失文件", fontSize = 15.sp, color = c.textPrimary)
+                Text("默认删除缺失文件", fontSize = 15.sp, color = c.textPrimary)
                 Text(
-                    "ZIP 导入时，仓库多出来的文件默认勾选为「删除文件」",
+                    "ZIP 导入时缺失文件默认勾选「删除文件」",
                     fontSize = 12.sp, color = c.textSecondary,
                 )
             }
@@ -116,7 +114,7 @@ fun UploadSettingsSection(c: GmColors) {
                 },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = DANGER,
+                    checkedTrackColor = Coral,
                     uncheckedThumbColor = c.textTertiary,
                     uncheckedTrackColor = c.bgItem,
                 ),
