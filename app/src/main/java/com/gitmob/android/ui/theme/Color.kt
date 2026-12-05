@@ -2,7 +2,6 @@ package com.gitmob.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// [gitmobmod-patched-0009] 既是补丁完成的标记，也是 CI 跳过 patches/ 的判断依据（build-patched.yml）
 // 主色：偏蓝的蓝紫（色相 ~222°，比 2.0 的 #8879F2 更蓝、紫味更少）
 // 深色模式下过深的紫色会显得压抑，这里统一调浅一档，观感更轻盈
 val Coral      = Color(0xFF6B93F5)

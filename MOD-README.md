@@ -5,12 +5,22 @@
 ## 出 APK
 
 - 推送到 `main` 会自动构建；
-- 或者：**Actions → Build Patched APK → Run workflow**。
+- 或者：**Actions → Build APK → Run workflow**。
 
 产物：本次 Run 页面底部的 **Artifacts → gitmobmod-apk**。
 
-> ⚠️ 仓库只保留 `build-patched.yml` 一个 workflow。它第一步会补 `chmod +x gradlew`——
+> ⚠️ 仓库只保留 `build-apk.yml` 一个 workflow。它第一步会补 `chmod +x gradlew`——
 > 网页上传会丢 `gradlew` 的可执行位，少了这一步会报 `./gradlew: Permission denied`。
+
+## 构建变体
+
+| 命令 | 产物 | 用途 |
+|---|---|---|
+| `./gradlew assembleDebug` | `app-debug.apk` | 日常安装 / CI 产物。`debuggable=false`，ART 走 AOT/JIT，列表滚动流畅 |
+| `./gradlew assembleDev` | `app-dev.apk` | 只有需要断点调试时用，保留了 `debuggable=true`，会明显变慢 |
+| `./gradlew assembleRelease` | `app-release.apk` | 正式发布，开启 R8 + 资源压缩，体积最小 |
+
+三个变体包名都是 `com.gitmobmod.android`，签名都用 `signing/personal.jks`，互相可以直接覆盖安装。
 
 ## 首次构建注意事项
 
@@ -22,11 +32,10 @@
 
 ## 仓库状态
 
-源码本身就是改好的版本，CI 识别到 `Color.kt` 里的 `gitmobmod-patched-` 标记后会跳过打补丁步骤，
-直接编译。`patches/` 已从仓库移除 —— 历史补丁的全部改动都已经落在源码里。
+源码就是最终版本，CI 直接编译，没有任何预处理步骤。
 
 ## 更新上游
 
-1. 下载新版上游源码，覆盖本仓库的上游文件（保留 `.github/workflows/build-patched.yml`、`app/src` 里改过的文件）；
+1. 下载新版上游源码，覆盖本仓库的上游文件（保留 `.github/workflows/build-apk.yml`、`app/src` 里改过的文件、`app/build.gradle.kts`）；
 2. 推送；
 3. CI 直接编译，失败时会在日志里指出具体文件。

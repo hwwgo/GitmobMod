@@ -72,21 +72,25 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
+        // 日常安装 / CI 产物。名字仍叫 debug（包名、签名、不混淆都保持不变），
+        // 但关掉 debuggable：
+        //   debuggable=true 时 dex2oat 用 quicken 过滤器、JIT 也不做优化，
+        //   等于整个应用以解释模式跑，列表一屏几百个节点就会稳定掉帧；
+        //   关掉之后 ART 走 AOT/JIT，帧时间接近 release。
+        // 需要断点调试时用 dev 变体（见下）。
         debug {
             // 自定义构建：包名固定为 com.gitmobmod.android（不加 .debug 后缀）
             customSigning?.let { signingConfig = it }
-            isDebuggable = true
-        }
-        // 性能安装包（CI 产物用这个变体，不再出 debug 包）：
-        // - debuggable = false：让 ART 走 AOT/JIT。debug 包是解释执行，长列表每帧多出
-        //   数倍开销，滚动会明显"一卡一卡"，这和代码写得好不好无关；
-        // - 不开 R8：JGit / SoraEditor 等依赖靠反射，裁剪后容易闪退，稳定性优先；
-        // - 签名沿用 personal.jks，与既有 debug 包同一证书，可直接覆盖安装。
-        create("perf") {
             isDebuggable = false
-            isMinifyEnabled = false
-            isShrinkResources = false
-            signingConfig = customSigning
+            isJniDebuggable = false
+            isCrunchPngs = true
+        }
+        // 只在需要单步调试时用：assembleDev。其他一切与 debug 相同，
+        // 唯一区别是保留 debuggable=true（所以会慢，不要拿它当日常安装包）。
+        create("dev") {
+            initWith(getByName("debug"))
+            isDebuggable = true
+            isJniDebuggable = true
         }
     }
 
@@ -159,6 +163,13 @@ android {
             )
         }
     }
+}
+
+// Compose 编译器：这两项默认只在调试工具（Layout Inspector / systrace）里有意义，
+// 却会让每个 composable 多带一份源码位置与 trace 记录。关掉以减少 debug 包开销。
+composeCompiler {
+    includeSourceInformation = false
+    includeTraceMarkers = false
 }
 
 dependencies {

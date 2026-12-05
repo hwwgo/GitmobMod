@@ -1,9 +1,10 @@
-name: Build Patched APK
+name: Build APK
 
-# 手动触发：Actions 左侧选择 “Build Patched APK” → Run workflow
+# 手动触发：Actions 左侧选择 “Build APK” → Run workflow
 # 推送 main 分支也会自动构建；签名证书那一次提交带 [skip ci]，不会循环触发
-# 注意：本工作流产出的 perf 变体（debuggable=false）——不要改成 assembleDebug，
-# 否则 ART 走解释执行，所有列表都会明显掉帧
+#
+# 产物是 debug 变体，但已在 build.gradle.kts 里关掉 debuggable：
+# ART 走 AOT/JIT，所有列表滚动才顺。不要把它改成 debuggable=true。
 on:
   push:
     branches: [ main ]
@@ -19,7 +20,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 完整历史：便于查看提交记录与 tag
           fetch-depth: 0
 
       - name: Setup JDK 17
@@ -29,19 +29,6 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Verify patched source
-        run: |
-          set -e
-          COLOR=app/src/main/java/com/gitmob/android/ui/theme/Color.kt
-          # 本仓库的源码已经是改好的最终版（patches/ 目录在精简仓库时已移除），
-          # 这里只做一次标记校验，避免误把上游原版代码打包出去
-          if grep -q "gitmobmod-patched-0009" "$COLOR"; then
-            echo "源码为最终版本，无需打补丁"
-          else
-            echo "::error::源码缺少 gitmobmod-patched-0009 标记，确认是否误换了未修改的上游代码"
-            exit 1
-          fi
 
       - name: Ensure signing keystore
         id: keystore
@@ -70,13 +57,11 @@ jobs:
           git commit -m "chore: add fixed signing keystore [skip ci]"
           git push origin HEAD:${{ github.ref_name }}
 
-      - name: Build perf APK
+      - name: Build APK
         run: |
           # 网页上传/解压会丢失 gradlew 的可执行位，这里补上
           chmod +x gradlew
-          # 使用 perf 变体：debuggable=false（ART 走 AOT/JIT，列表滚动才顺），
-          # 同时不开 R8，避免反射类库被裁剪；签名沿用 personal.jks，可覆盖安装
-          ./gradlew assemblePerf
+          ./gradlew assembleDebug
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.7.11-mod.${{ github.run_number }}
@@ -85,4 +70,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gitmobmod-apk
-          path: app/build/outputs/apk/perf/*.apk
+          path: app/build/outputs/apk/debug/*.apk

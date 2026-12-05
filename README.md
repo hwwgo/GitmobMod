@@ -74,16 +74,16 @@ Android 原生 GitHub 客户端。仓库浏览、文件管理与批量上传、�
 export OAUTH_CLIENT_ID="你的 Client ID"
 export OAUTH_CALLBACK_URL="https://你的-worker-域名"
 
-./gradlew assemblePerf     # 日常安装用这个
+./gradlew assembleDebug    # 日常安装用这个（已关闭 debuggable）
 ```
 
 | 变体 | 用途 | 说明 |
 |---|---|---|
-| `assemblePerf` | **日常安装 / CI 产物** | `debuggable=false`，ART 走 AOT/JIT，长列表滚动流畅；不开 R8，避免反射类库被裁剪；用 `signing/personal.jks` 签名 |
-| `assembleDebug` | 本地调试 | 可断点调试，但 `debuggable=true` 时 ART 解释执行，列表滚动会明显掉帧，**不适合日常使用** |
+| `assembleDebug` | **日常安装 / CI 产物** | `debuggable=false`，ART 走 AOT/JIT，列表滚动流畅；不混淆、签名固定，可直接覆盖安装 |
+| `assembleDev` | 断点调试 | 保留 `debuggable=true`，会明显变慢，不要当日常安装包 |
 | `assembleRelease` | 正式发布 | 开启 R8 与资源压缩，体积最小；依赖反射的库需自行确认 proguard 规则 |
 
-GitHub Actions：推送或手动运行 **Build Patched APK**，产物在该次 Run 页面底部 **Artifacts → gitmobmod-apk**（`perf` 变体，可直接覆盖安装旧版）。
+GitHub Actions：推送或手动运行 **Build APK**，产物在该次 Run 页面底部 **Artifacts → gitmobmod-apk**。
 首次构建需在 Settings → Actions → General → Workflow permissions 选 **Read and write permissions**。
 
 OAuth Worker 独立部署（路由：`/auth`、`/callback`、`/token`、`/grant`、`/health`），源码不在本仓库。
