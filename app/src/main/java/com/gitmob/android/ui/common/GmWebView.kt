@@ -59,7 +59,8 @@ fun GmMarkdownWebView(
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
-                
+
+                tag = htmlContent
                 loadDataWithBaseURL(
                     null,
                     htmlContent,
@@ -69,14 +70,19 @@ fun GmMarkdownWebView(
                 )
             }
         },
+        // 重组时只有 HTML 真的变了才重新加载：
+        // 之前每次重组都无条件 loadDataWithBaseURL，父级状态一变整个页面就被重载，滚动会明显掉帧
         update = { webView ->
-            webView.loadDataWithBaseURL(
-                null,
-                htmlContent,
-                "text/html",
-                "UTF-8",
-                null
-            )
+            if (webView.tag != htmlContent) {
+                webView.tag = htmlContent
+                webView.loadDataWithBaseURL(
+                    null,
+                    htmlContent,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
+            }
         },
         modifier = modifier
     )
@@ -126,11 +132,15 @@ fun GmHtmlWebView(
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = true
 
+                tag = html
                 loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->
-            webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            if (webView.tag != html) {
+                webView.tag = html
+                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            }
         },
         modifier = modifier
     )

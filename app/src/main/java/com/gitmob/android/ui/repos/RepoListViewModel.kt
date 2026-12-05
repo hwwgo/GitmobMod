@@ -1,6 +1,7 @@
 package com.gitmob.android.ui.repos
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gitmob.android.api.ApiClient
@@ -23,6 +24,8 @@ data class OrgContext(
     val isUser: Boolean = true,
 )
 
+/** 仓库列表 UI 状态（@Immutable：字段全 val，Compose 可跳过未变化的重组） */
+@Immutable
 data class RepoListState(
     val repos: List<GHRepo> = emptyList(),
     val loading: Boolean = false,

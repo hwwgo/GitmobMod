@@ -1,5 +1,6 @@
 package com.gitmob.android.api
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.TypeAdapter
 import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
@@ -22,6 +23,12 @@ data class GHUser(
     @SerializedName("html_url") val htmlUrl: String? = null,
 )
 
+/**
+ * 仓库。字段全为 val，Compose 侧按不可变处理：
+ * 不加 @Immutable 时，`topics: List<String>` 会让整个类被推断为 unstable，
+ * 列表里每个 item 都无法跳过重组。
+ */
+@Immutable
 data class GHRepo(
     val id: Long,
     @SerializedName("node_id") val nodeId: String = "",
@@ -52,6 +59,7 @@ data class GHRepo(
     val topics: List<String> = emptyList(),
 )
 
+@Immutable
 data class GHOwner(
     val login: String,
     @SerializedName("avatar_url") val avatarUrl: String?,
@@ -85,6 +93,7 @@ data class GHCommitAuthor(
     val date: String,
 )
 
+@Immutable
 data class GHContent(
     val type: String,   // file | dir | symlink | submodule
     val name: String,

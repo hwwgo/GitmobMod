@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  GitMob 自适应图标背景：深空蓝渐变 + 顶部青色辉光 + 极淡网格线
+  （网格透明度只有 5%，只在放大到桌面图标尺寸时看得见，缩到 48dp 不影响辨识度）
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -6,31 +10,35 @@
     android:viewportWidth="1024"
     android:viewportHeight="1024">
 
-    <!-- 柔和蓝紫渐变底：比旧版更浅、更轻 -->
     <path android:pathData="M0,0h1024v1024h-1024z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="0"
-                android:startY="0"
-                android:endX="1024"
-                android:endY="1024">
-                <item android:offset="0" android:color="#FFB3A6FF" />
-                <item android:offset="0.55" android:color="#FF8B7CF6" />
-                <item android:offset="1" android:color="#FF6C59E8" />
+                android:startX="0" android:startY="0"
+                android:endX="1024" android:endY="1024">
+                <item android:offset="0" android:color="#FF070C17" />
+                <item android:offset="0.5" android:color="#FF0C1729" />
+                <item android:offset="1" android:color="#FF091120" />
             </gradient>
         </aapt:attr>
     </path>
+
     <path android:pathData="M0,0h1024v1024h-1024z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
-                android:centerX="512"
-                android:centerY="307"
-                android:gradientRadius="768">
-                <item android:offset="0" android:color="#4DFFFFFF" />
-                <item android:offset="1" android:color="#00FFFFFF" />
+                android:centerX="512" android:centerY="368"
+                android:gradientRadius="720">
+                <item android:offset="0" android:color="#4728D7FF" />
+                <item android:offset="0.55" android:color="#172A7BFF" />
+                <item android:offset="1" android:color="#00000000" />
             </gradient>
         </aapt:attr>
     </path>
+
+    <path
+        android:pathData="M64,0 L64,1024 M0,64 L1024,64 M128,0 L128,1024 M0,128 L1024,128 M192,0 L192,1024 M0,192 L1024,192 M256,0 L256,1024 M0,256 L1024,256 M320,0 L320,1024 M0,320 L1024,320 M384,0 L384,1024 M0,384 L1024,384 M448,0 L448,1024 M0,448 L1024,448 M512,0 L512,1024 M0,512 L1024,512 M576,0 L576,1024 M0,576 L1024,576 M640,0 L640,1024 M0,640 L1024,640 M704,0 L704,1024 M0,704 L1024,704 M768,0 L768,1024 M0,768 L1024,768 M832,0 L832,1024 M0,832 L1024,832 M896,0 L896,1024 M0,896 L1024,896 M960,0 L960,1024 M0,960 L1024,960"
+        android:fillColor="#00000000"
+        android:strokeColor="#0D5B8FD6"
+        android:strokeWidth="2" />
 </vector>

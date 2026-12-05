@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.GitMob" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#121212</item>
+        <item name="windowSplashScreenBackground">#0B1220</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_ground</item>
         <item name="postSplashScreenTheme">@style/Theme.GitMob.Base</item>
     </style>

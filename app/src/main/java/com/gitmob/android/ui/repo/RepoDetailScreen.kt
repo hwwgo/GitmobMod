@@ -2240,7 +2240,7 @@ fun FilesTab(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            item {
+            item(contentType = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .background(c.bgCard, RoundedCornerShape(8.dp))
@@ -2310,13 +2310,13 @@ fun FilesTab(
             // 文件列表加载中：仅在非下拉刷新时显示内联 spinner
             // （下拉刷新时顶部已有 PullToRefreshBox 的指示器，无需重复显示）
             if (state.contentsLoading && !state.filesRefreshing) {
-                item {
+                item(contentType = "loading") {
                     Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Coral, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 }
             } else if (!state.contentsLoading) {
-                items(state.contents, key = { it.path }) { content ->
+                items(state.contents, key = { it.path }, contentType = { it.type }) { content ->
                     val isDir = content.type == "dir"
                     val isSymlink = content.type == "symlink"
                     val isSubmodule = content.submoduleGitUrl != null
@@ -2484,7 +2484,14 @@ fun FilesTab(
             }
             // README 区域：仅在根目录 且 文件列表已加载完成时显示，避免双 loading
             if (state.currentPath.isEmpty() && !state.contentsLoading && !state.filesRefreshing) {
-                item {
+                item(contentType = "readme") {
+                    // 默认折叠成纯文本预览：WebView 放在 LazyColumn 里滚动时会被反复销毁重建、
+                    // 内容高度还会抖动，是文件列表拖动发滞的主要原因；展开后才挂载并固定高度
+                    var readmeExpanded by remember { mutableStateOf(false) }
+                    // 摘要只在 README 内容变化时算一次，列表重组不重复解析
+                    val readmePreview = remember(state.readmeContent) {
+                        state.readmeContent?.let { readmePlainPreview(it) }.orEmpty()
+                    }
                     Spacer(Modifier.height(16.dp))
                     Column(
                         modifier = Modifier
@@ -2492,7 +2499,20 @@ fun FilesTab(
                             .background(c.bgCard, RoundedCornerShape(8.dp))
                             .padding(16.dp)
                     ) {
-                        Text("README", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("README", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                            Spacer(Modifier.weight(1f))
+                            if (state.readmeContent != null) {
+                                Text(
+                                    text = if (readmeExpanded) "收起" else "展开全文",
+                                    fontSize = 12.sp,
+                                    color = Coral,
+                                    modifier = Modifier
+                                        .clickable { readmeExpanded = !readmeExpanded }
+                                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         GmDivider()
                         Spacer(Modifier.height(8.dp))
@@ -2511,11 +2531,24 @@ fun FilesTab(
                                 }
                             }
                             state.readmeContent != null -> {
-                GmMarkdownWebView(
-                    markdown = state.readmeContent,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                                if (readmeExpanded) {
+                                    GmMarkdownWebView(
+                                        markdown = state.readmeContent,
+                                        modifier = Modifier.fillMaxWidth().height(380.dp),
+                                    )
+                                } else {
+                                    Text(
+                                        text = readmePreview.ifBlank {
+                                            "（内容以图片 / HTML 为主，点「展开全文」查看）"
+                                        },
+                                        fontSize = 12.sp,
+                                        lineHeight = 19.sp,
+                                        color = c.textSecondary,
+                                        maxLines = 8,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                             else -> {
                                 Text("暂无 README 文件", fontSize = 13.sp, color = c.textTertiary)
                             }

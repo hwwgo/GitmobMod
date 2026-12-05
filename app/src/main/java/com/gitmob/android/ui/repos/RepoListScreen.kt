@@ -2,10 +2,9 @@ package com.gitmob.android.ui.repos
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,7 +23,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +41,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RepoListScreen(
     onRepoClick: (String, String) -> Unit,
@@ -223,6 +222,20 @@ fun RepoListScreen(
                 vm = vm,
             )
 
+            // 列表滚动状态提到 when 之外：加载/错误态切换时不会重建，滚动位置得以保留
+            val listState = rememberLazyListState()
+            val isAtBottom by remember {
+                derivedStateOf {
+                    val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                    last != null && last.index >= listState.layoutInfo.totalItemsCount - 3
+                }
+            }
+            LaunchedEffect(isAtBottom) {
+                if (isAtBottom && state.hasNextPage && !state.loadingMore) {
+                    vm.loadMoreRepos()
+                }
+            }
+
             PullToRefreshBox(
                 isRefreshing = state.loading && repos.isNotEmpty(),
                 onRefresh = { vm.loadRepos(forceRefresh = true) },
@@ -232,25 +245,12 @@ fun RepoListScreen(
                     state.error != null && repos.isEmpty() -> ErrorBox(state.error!!) { vm.loadRepos(true) }
                     repos.isEmpty() -> EmptyBox(if (isViewingOtherUser) "暂无仓库" else "暂无仓库，点击右上角 + 创建")
                     else -> {
-                        val listState = rememberLazyListState()
-                        val isAtBottom = remember {
-                            derivedStateOf {
-                                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-                                last != null && last.index >= listState.layoutInfo.totalItemsCount - 3
-                            }
-                        }
-                        LaunchedEffect(isAtBottom.value) {
-                            if (isAtBottom.value && state.hasNextPage && !state.loadingMore) {
-                                vm.loadMoreRepos()
-                            }
-                        }
-
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(repos, key = { it.id }) { repo ->
+                            items(repos, key = { it.id }, contentType = { "repo" }) { repo ->
                                 SwipeableRepoCard(
                                     repo = repo,
                                     onClick = { onRepoClick(repo.owner.login, repo.name) },
@@ -265,7 +265,7 @@ fun RepoListScreen(
                                 )
                             }
                             if (state.loadingMore) {
-                                item {
+                                item(contentType = "loading") {
                                     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(20.dp),
@@ -299,6 +299,9 @@ private fun OrgMenuItem(login: String, avatarUrl: String?, selected: Boolean, on
         colors = MenuDefaults.itemColors(textColor = c.textPrimary),
     )
 }
+
+/** 卡片圆角：提到文件级常量，避免每个 item 组合时重新构造 shape 对象 */
+private val RepoCardShape = RoundedCornerShape(18.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -371,13 +374,15 @@ private fun RepoCardContent(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(1.5.dp, RoundedCornerShape(18.dp), clip = false)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(18.dp))
+            // 原先用 1.5dp elevation 阴影：阴影每帧都要重新栅格化，是长列表滚动掉帧的主因。
+            // 改成同色系细描边 + 背景层级，视觉几乎一致但滚动时不产生额外绘制
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RepoCardShape)
+            .border(1.dp, c.border.copy(alpha = 0.55f), RepoCardShape)
             .clickable(onClick = onClick)
             .padding(16.dp),
     ) {
@@ -408,7 +413,6 @@ private fun RepoCardContent(
                 }
                 val homepageUrl = repo.homepage?.takeIf { it.isNotBlank() && it != "null" }
                 if (!homepageUrl.isNullOrBlank()) {
-                    val context = LocalContext.current
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -512,13 +516,15 @@ private fun RepoCardContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 左侧可滚动区域
+                // 左侧统计行
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState())
+                        // 不再给每个 item 套横向滚动容器：嵌套滚动会在竖向拖拽的方向判定阶段抢占手势，
+                        // 手指斜着划就出现「一卡一卡」；超宽内容直接裁切
+                        .clipToBounds(),
                 ) {
                     if (!repo.language.isNullOrBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -562,9 +568,11 @@ private fun RepoCardContent(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                    // 同样去掉横向滚动；只渲染放得下一行的前 6 个，避免 topic 多的仓库
+                    // 为一个 item 组合出几十个标签
+                    modifier = Modifier.fillMaxWidth().clipToBounds(),
                 ) {
-                    repo.topics.forEach { topic ->
+                    repo.topics.take(6).forEach { topic ->
                         Text(
                             text = topic,
                             fontSize = 9.sp,

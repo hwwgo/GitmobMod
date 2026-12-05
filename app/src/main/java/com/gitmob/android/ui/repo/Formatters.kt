@@ -39,3 +39,32 @@ internal fun formatDate(dateStr: String): String = try {
 /** 按感知亮度判断浅色，用于决定标签文字用黑还是白 */
 internal fun isColorLight(color: Color): Boolean =
     0.299 * color.red + 0.587 * color.green + 0.114 * color.blue > 0.5
+
+// ── README 折叠态纯文本预览 ─────────────────────────────────────────
+// 正则提到文件级：折叠卡片每次重组都会调用，避免反复编译 Pattern
+private val mdImage = Regex("!\\[[^\\]]*]\\([^)]*\\)")
+private val mdLink = Regex("\\[([^\\]]*)]\\([^)]*\\)")
+private val mdHeading = Regex("^\\s{0,3}#{1,6}\\s*")
+private val mdBullet = Regex("^\\s*[-*+]\\s+")
+private val mdQuote = Regex("^\\s*>\\s?")
+private val mdFence = Regex("^\\s*(```|~~~).*$")
+
+/**
+ * 把 Markdown 压成适合折叠展示的纯文本（去掉图片/链接语法、标题井号、列表符号等）。
+ * 只取前 12 个非空行，lineSequence 是惰性的，README 再长也只处理开头部分。
+ */
+internal fun readmePlainPreview(markdown: String): String = markdown
+    .lineSequence()
+    .map { raw ->
+        var s = mdFence.replace(raw, "")
+        s = mdImage.replace(s, "")
+        s = mdLink.replace(s) { it.groupValues[1] }
+        s = mdHeading.replace(s, "")
+        s = mdBullet.replace(s, "· ")
+        s = mdQuote.replace(s, "")
+        s = s.replace("**", "").replace("__", "").replace("`", "")
+        s.trim()
+    }
+    .filter { it.isNotEmpty() && !(it.startsWith("<") && it.endsWith(">")) }
+    .take(12)
+    .joinToString("\n")

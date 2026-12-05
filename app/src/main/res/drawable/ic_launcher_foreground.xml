@@ -1,39 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  GitMob 自适应图标前景：发光圆环 + 代码标记 </>
+
+  设计说明：
+  - 圆环用青→蓝→紫的线性渐变，最外圈是同色半透明粗环做辉光
+  - 环内是</>三个笔画：左尖括号、斜杠、右尖括号，整体居中于 512,512
+  - 全部图形落在 66dp 安全圆内（外径 310/1024 ≈ 32.7dp 半径），不会被启动器裁到
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-    <!-- 耳根两端都落在头部圆内，被头覆盖后没有断口；头身宽高接近 1:1 -->
-    <group android:scaleX="0.74" android:scaleY="0.74"
-        android:pivotX="512" android:pivotY="512"
-        android:translateY="-20">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M674,784 a28,28 0 1,0 56,28 a28,28 0 1,0 -56,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="44"
-            android:strokeLineJoin="round" android:pathData="M416,186 L392,336 L478,318 Z" />
-        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="44"
-            android:strokeLineJoin="round" android:pathData="M608,186 L632,336 L546,318 Z" />
-        <path android:fillColor="#FFFFC4D6" android:pathData="M412,246 L404,310 L456,298 Z" />
-        <path android:fillColor="#FFFFC4D6" android:pathData="M612,246 L620,310 L568,298 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M344,740 a168,146 0 1,0 336,0 a168,146 0 1,0 -336,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M404,880 a42,24 0 1,0 84,0 a42,24 0 1,0 -84,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M536,880 a42,24 0 1,0 84,0 a42,24 0 1,0 -84,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M337,458 a175,175 0 1,0 350,175 a175,175 0 1,0 -350,0 Z" />
-        <path android:fillColor="#FF3B2E8E" android:pathData="M423,472 a25,31 0 1,0 50,0 a25,31 0 1,0 -50,0 Z" />
-        <path android:fillColor="#FF3B2E8E" android:pathData="M551,472 a25,31 0 1,0 50,0 a25,31 0 1,0 -50,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M431,461 a9,9 0 1,0 18,9 a9,9 0 1,0 -18,0 Z" />
-        <path android:fillColor="#FFFFFFFF" android:pathData="M559,461 a9,9 0 1,0 18,9 a9,9 0 1,0 -18,0 Z" />
-        <path android:fillColor="#8CFF9FB5" android:pathData="M337,540 a33,18 0 1,0 66,0 a33,18 0 1,0 -66,0 Z" />
-        <path android:fillColor="#8CFF9FB5" android:pathData="M621,540 a33,18 0 1,0 66,0 a33,18 0 1,0 -66,0 Z" />
-        <path android:strokeColor="#FF3B2E8E" android:strokeWidth="13" android:strokeLineCap="round"
-            android:pathData="M496,516 q16,22 32,0" />
-        <path android:strokeColor="#FF8B7CF6" android:strokeWidth="14" android:strokeLineCap="round"
-            android:pathData="M500,700 L500,792" />
-        <path android:fillColor="#00000000" android:strokeColor="#FF8B7CF6"
-            android:strokeWidth="14" android:strokeLineCap="round"
-            android:pathData="M500,740 C500,714 514,700 536,700 L568,700" />
-        <path android:fillColor="#FF8B7CF6" android:pathData="M485,697 a15,15 0 1,0 30,15 a15,15 0 1,0 -30,0 Z" />
-        <path android:fillColor="#FF8B7CF6" android:pathData="M553,697 a15,15 0 1,0 30,15 a15,15 0 1,0 -30,0 Z" />
-        <path android:fillColor="#FF8B7CF6" android:pathData="M485,796 a15,15 0 1,0 30,15 a15,15 0 1,0 -30,0 Z" />
-    </group>
+
+    <!-- 外发光 -->
+    <path
+        android:pathData="M228,512 a284,284 0 1,0 568,0 a284,284 0 1,0 -568,0 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="54"
+        android:strokeColor="#2E2FE0FF" />
+    <!-- 主圆环 -->
+    <path
+        android:pathData="M228,512 a284,284 0 1,0 568,0 a284,284 0 1,0 -568,0 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="25">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="100" android:startY="920"
+                    android:endX="930" android:endY="120">
+                    <item android:offset="0" android:color="#FF2FE0FF" />
+                    <item android:offset="0.42" android:color="#FF4FA8FF" />
+                    <item android:offset="1" android:color="#FF9A78FF" />
+                </gradient>
+            </aapt:attr>
+    </path>
+    <!-- 内圈细线 -->
+    <path
+        android:pathData="M274,512 a238,238 0 1,0 476,0 a238,238 0 1,0 -476,0 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="4"
+        android:strokeColor="#1C2FE0FF" />
+    <!-- 斜杠 -->
+    <path
+        android:pathData="M568,372 L456,652"
+        android:fillColor="#00000000"
+        android:strokeWidth="32"
+        android:strokeColor="#FFA98BFF"
+        android:strokeLineCap="round" />
+    <!-- 左尖括号 -->
+    <path
+        android:pathData="M446,396 L348,512 L446,628"
+        android:fillColor="#00000000"
+        android:strokeWidth="32"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="380" android:startY="660"
+                    android:endX="650" android:endY="370">
+                    <item android:offset="0" android:color="#FF45E8FF" />
+                    <item android:offset="1" android:color="#FFB7DBFF" />
+                </gradient>
+            </aapt:attr>
+    </path>
+    <!-- 右尖括号 -->
+    <path
+        android:pathData="M578,396 L676,512 L578,628"
+        android:fillColor="#00000000"
+        android:strokeWidth="32"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="380" android:startY="660"
+                    android:endX="650" android:endY="370">
+                    <item android:offset="0" android:color="#FF45E8FF" />
+                    <item android:offset="1" android:color="#FFB7DBFF" />
+                </gradient>
+            </aapt:attr>
+    </path>
 </vector>

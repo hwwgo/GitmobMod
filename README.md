@@ -25,7 +25,7 @@ Android 原生 GitHub 客户端。仓库浏览、文件管理与批量上传、�
 | 文件选择器 | 只显示大小 | 显示修改时间 + 大小，`29.17M` 紧凑格式 |
 | 产物分享 | 先弹提示框再分享 | 直接调用系统分享 |
 | 主题配色 | 紫色 `#6C5CE7` | 蓝紫 `#6B93F5`（色相 247° → 223°），深色模式整体调浅 |
-| 桌面图标 | 官方图标 | 猫耳吉祥物（胸前 git branch，蓝紫渐变） |
+| 桌面图标 | 官方图标 | 深空蓝渐变底 + 发光圆环与 `</>` 代码标记（科技风格） |
 | 更新检测 | 设置项 + 启动检测 + 弹窗 | **整体移除**，包内不再有任何更新检查代码 |
 
 ---
@@ -58,6 +58,8 @@ Android 原生 GitHub 客户端。仓库浏览、文件管理与批量上传、�
 - 行尾 `⋮`：复制到…、移动到…、重命名、删除、分享、历史记录
 - 复制 / 移动的目标目录从仓库现有目录里选，也可以直接填新路径（顺带建目录）；大的二进制文件也是秒完成，走的是 Git 树指针而不是重新上传内容
 - 顶部工具栏：上传、分享当前路径、新建
+- 根目录底部有 README 卡片：默认显示纯文本摘要，点「展开全文」在原位用 WebView 完整渲染（固定高度、内部可滚动），避免 WebView 跟着列表一起滚导致掉帧
+- 仓库列表与文件列表按需组合（`contentType` + `@Immutable` 状态），卡片不再绘制 elevation 阴影，长列表拖动更稳
 - 导入 zip 后先列出差异：新增与覆盖默认勾选，勾选「缺失」项即表示删除（可在设置里改为默认勾选删除）
 - 新建支持：普通文件、文件夹、符号链接、Git 子模块
 
@@ -77,7 +79,7 @@ export OAUTH_CALLBACK_URL="https://你的-worker-域名"
 GitHub Actions：推送或手动运行 **Build Patched APK**，产物在该次 Run 页面底部 **Artifacts → gitmobmod-apk**。
 首次构建需在 Settings → Actions → General → Workflow permissions 选 **Read and write permissions**。
 
-OAuth Worker 源码在 `deploy/cloudflare`，路由：`/auth`、`/callback`、`/token`、`/grant`、`/health`。
+OAuth Worker 独立部署（路由：`/auth`、`/callback`、`/token`、`/grant`、`/health`），源码不在本仓库。
 
 技术栈：Kotlin · Jetpack Compose · Material 3 · Retrofit / OkHttp · Coil · Flexmark · EncryptedSharedPreferences · Cloudflare Workers。
 

@@ -1,5 +1,6 @@
 package com.gitmob.android.ui.repo
 
+import androidx.compose.runtime.Immutable
 import com.gitmob.android.api.*
 
 data class FilePatchInfo(
@@ -24,6 +25,11 @@ enum class WatchMode {
 }
 
 
+/**
+ * 仓库详情页 UI 状态。字段全部为 val，标注 @Immutable 让 Compose 可以跳过未变化的重组
+ * （不加的话，内部的 List 字段会让整个 State 被推断为 unstable，每次刷新都全页重组）。
+ */
+@Immutable
 data class RepoDetailState(
     val repo: GHRepo? = null,
     val currentRepoName: String = "",  // 动态维护的仓库名
