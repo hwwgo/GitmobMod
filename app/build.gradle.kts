@@ -77,6 +77,17 @@ android {
             customSigning?.let { signingConfig = it }
             isDebuggable = true
         }
+        // 性能安装包（CI 产物用这个变体，不再出 debug 包）：
+        // - debuggable = false：让 ART 走 AOT/JIT。debug 包是解释执行，长列表每帧多出
+        //   数倍开销，滚动会明显"一卡一卡"，这和代码写得好不好无关；
+        // - 不开 R8：JGit / SoraEditor 等依赖靠反射，裁剪后容易闪退，稳定性优先；
+        // - 签名沿用 personal.jks，与既有 debug 包同一证书，可直接覆盖安装。
+        create("perf") {
+            isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = customSigning
+        }
     }
 
     compileOptions {

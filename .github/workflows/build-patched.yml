@@ -2,7 +2,8 @@ name: Build Patched APK
 
 # 手动触发：Actions 左侧选择 “Build Patched APK” → Run workflow
 # 推送 main 分支也会自动构建；签名证书那一次提交带 [skip ci]，不会循环触发
-# 注意：不要用仓库自带的 “Build Debug”（它不会打补丁，也没有固定签名）
+# 注意：本工作流产出的 perf 变体（debuggable=false）——不要改成 assembleDebug，
+# 否则 ART 走解释执行，所有列表都会明显掉帧
 on:
   push:
     branches: [ main ]
@@ -18,7 +19,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # --3way 需要补丁引用的旧 blob，浅克隆可能缺失
+          # 完整历史：便于查看提交记录与 tag
           fetch-depth: 0
 
       - name: Setup JDK 17
@@ -29,83 +30,18 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Apply patches (auto-detect)
+      - name: Verify patched source
         run: |
           set -e
-          echo "HEAD: $(git log -1 --oneline)"
-          VM=app/src/main/java/com/gitmob/android/ui/repo/RepoDetailViewModel.kt
-          NAV=app/src/main/java/com/gitmob/android/ui/nav/NavGraph.kt
-          PICKER=app/src/main/java/com/gitmob/android/ui/filepicker/PickerPrefs.kt
-          UPLOAD=app/src/main/java/com/gitmob/android/ui/repo/UploadComponents.kt
-          THEME=app/src/main/java/com/gitmob/android/ui/theme/Theme.kt
           COLOR=app/src/main/java/com/gitmob/android/ui/theme/Color.kt
-          ACTIONS=app/src/main/java/com/gitmob/android/ui/repo/ActionsComponents.kt
-          LOCAL_UI=app/src/main/java/com/gitmob/android/ui/local
-          LOCAL_PKG=app/src/main/java/com/gitmob/android/local
-
-          apply_one() {
-            echo "==> applying $1"
-            if ! git apply --3way --whitespace=nowarn "$1"; then
-              echo "::error file=$1::补丁应用失败：上游代码可能已更新。请把本次日志发给维护者（不会产出坏包）"
-              exit 1
-            fi
-          }
-
-          # 已经是最新版本（蓝紫配色 + 新图标）→ 直接编译
-          # 优先看稳定标记 gitmobmod-patched-0009（改配色也不会失效）；
-          # 兼容老源码：0xFF6C5CE7 = 旧版主色，0xFF8879F2 = 2.0 调浅后的主色
-          if grep -qE "gitmobmod-patched-0009|0xFF6C5CE7|0xFF8879F2" "$COLOR"; then
-            echo "源码已是最新版本，跳过打补丁"
-            rm -rf "$LOCAL_UI" "$LOCAL_PKG"
-            git reset
-            exit 0
-          fi
-
-          shopt -s nullglob
-
-          # 已经打过一轮补丁：按当前状态应用增量补丁
-          if grep -q "fun uploadSelection" "$VM"; then
-            if grep -q "这是 GitHub 产物页面链接" "$ACTIONS"; then
-              echo "检测到 0008 版本 → 应用 0009（蓝紫配色 + 新图标）"
-              inc=(patches/0009-*.patch)
-            elif grep -q "surfaceContainerHighest" "$THEME"; then
-              echo "检测到 0007 版本 → 应用 0008 + 0009"
-              inc=(patches/0008-*.patch patches/0009-*.patch)
-            elif grep -q "UploadOptionRow" "$UPLOAD"; then
-              echo "检测到 0006 版本 → 应用 0007 + 0008 + 0009"
-              inc=(patches/0007-*.patch patches/0008-*.patch patches/0009-*.patch)
-            elif [ -f "$PICKER" ]; then
-              echo "检测到 0005 版本 → 应用 0006 ~ 0009"
-              inc=(patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch patches/0009-*.patch)
-            elif grep -q "BottomTab.Local" "$NAV"; then
-              echo "检测到旧版补丁源码 → 应用 0004 ~ 0009"
-              inc=(patches/0004-*.patch patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch patches/0009-*.patch)
-            else
-              echo "检测到中间版补丁源码 → 应用 0005 ~ 0009"
-              inc=(patches/0005-*.patch patches/0006-*.patch patches/0007-*.patch patches/0008-*.patch patches/0009-*.patch)
-            fi
-            if [ ${#inc[@]} -eq 0 ]; then
-              echo "::error::仓库缺少对应的增量补丁，请把 patches/ 下的 0004~0009 一并上传"
-              exit 1
-            fi
-            for p in "${inc[@]}"; do apply_one "$p"; done
-            rm -rf "$LOCAL_UI" "$LOCAL_PKG"
-            git reset
-            exit 0
-          fi
-
-          # 原版上游源码 → 全量应用 0001..0009
-          files=(patches/*.patch)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::源码未打补丁，且 patches/ 为空。请上传 patches/*.patch 或改好的完整源码"
+          # 本仓库的源码已经是改好的最终版（patches/ 目录在精简仓库时已移除），
+          # 这里只做一次标记校验，避免误把上游原版代码打包出去
+          if grep -q "gitmobmod-patched-0009" "$COLOR"; then
+            echo "源码为最终版本，无需打补丁"
+          else
+            echo "::error::源码缺少 gitmobmod-patched-0009 标记，确认是否误换了未修改的上游代码"
             exit 1
           fi
-          rm -rf app/src/main/java/com/gitmob/android/feature/upload
-          rm -f app/src/main/java/com/gitmob/android/ui/settings/UploadSettingsSection.kt
-
-          for p in "${files[@]}"; do apply_one "$p"; done
-          # --3way 会把补丁改动放进 index；这里只保留工作区改动，避免把补丁内容提交回仓库
-          git reset
 
       - name: Ensure signing keystore
         id: keystore
@@ -134,11 +70,13 @@ jobs:
           git commit -m "chore: add fixed signing keystore [skip ci]"
           git push origin HEAD:${{ github.ref_name }}
 
-      - name: Build debug APK
+      - name: Build perf APK
         run: |
           # 网页上传/解压会丢失 gradlew 的可执行位，这里补上
           chmod +x gradlew
-          ./gradlew assembleDebug
+          # 使用 perf 变体：debuggable=false（ART 走 AOT/JIT，列表滚动才顺），
+          # 同时不开 R8，避免反射类库被裁剪；签名沿用 personal.jks，可覆盖安装
+          ./gradlew assemblePerf
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.7.11-mod.${{ github.run_number }}
@@ -147,4 +85,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gitmobmod-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/perf/*.apk
