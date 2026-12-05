@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderDelete
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -236,7 +235,7 @@ fun RepoListScreen(
                 }
             }
 
-            PullToRefreshBox(
+            GmPullToRefresh(
                 isRefreshing = state.loading && repos.isNotEmpty(),
                 onRefresh = { vm.loadRepos(forceRefresh = true) },
             ) {
@@ -388,9 +387,8 @@ private fun RepoCardContent(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(repo.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.textPrimary)
-                }
+                // 标题原本外面还套了一层 Row（里面只有一个 Text），白搭一层测量，去掉
+                Text(repo.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.textPrimary)
                 if (repo.fork && repo.parent != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

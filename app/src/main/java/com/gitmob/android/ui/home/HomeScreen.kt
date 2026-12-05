@@ -29,8 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import coil3.compose.AsyncImage
+import com.gitmob.android.ui.common.GmPullToRefresh
 import com.gitmob.android.api.GHOrg
 import com.gitmob.android.api.GHRepo
 import com.gitmob.android.api.GHUser
@@ -122,7 +122,7 @@ fun HomeScreen(
                     }
                 }
             }
-            else -> PullToRefreshBox(
+            else -> GmPullToRefresh(
                 isRefreshing = state.refreshing,
                 onRefresh = { vm.refresh(targetUserLogin) },
                 modifier = Modifier.fillMaxSize().padding(paddingValues)

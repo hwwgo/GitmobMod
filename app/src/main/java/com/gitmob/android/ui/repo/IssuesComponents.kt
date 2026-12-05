@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -417,7 +416,7 @@ fun IssuesTab(
         }
     }
 
-    PullToRefreshBox(
+    GmPullToRefresh(
         isRefreshing = state.issuesRefreshing,
         onRefresh = onRefresh,
     ) {

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gitmob.android.ui.common.GmPullToRefresh
 import com.gitmob.android.api.GHDiscussion
 import com.gitmob.android.api.GHDiscussionCategory
 import com.gitmob.android.ui.common.EmptyBox
@@ -60,7 +61,7 @@ fun DiscussionsTab(
 
     var showCreateDiscussionDialog by remember { mutableStateOf(false) }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    GmPullToRefresh(
         isRefreshing = state.discussionsRefreshing,
         onRefresh = onRefresh,
     ) {

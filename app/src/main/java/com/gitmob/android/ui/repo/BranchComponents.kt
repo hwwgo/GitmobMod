@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -63,7 +62,7 @@ fun BranchesTab(
         }
     }
 
-    PullToRefreshBox(
+    GmPullToRefresh(
         isRefreshing = state.branchesRefreshing,
         onRefresh = onRefresh,
     ) {

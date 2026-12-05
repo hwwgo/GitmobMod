@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -189,7 +188,7 @@ fun DiscussionDetailScreen(
             )
         },
     ) { paddingValues ->
-        PullToRefreshBox(
+        GmPullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { vm.loadDiscussionDetail(forceRefresh = true) },
             modifier = Modifier.padding(paddingValues),

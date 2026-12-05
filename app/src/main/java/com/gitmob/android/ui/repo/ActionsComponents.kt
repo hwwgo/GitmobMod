@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -91,7 +90,7 @@ fun ActionsTab(
         }
     }
 
-    PullToRefreshBox(
+    GmPullToRefresh(
         isRefreshing = state.actionsRefreshing,
         onRefresh = onRefresh,
     ) {
@@ -990,7 +989,6 @@ fun ArtifactCard(
     val vmState by vm.state.collectAsState()
     val repoName = vmState.currentRepoName
     var expanded by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
     val sizeText = formatFileSize(artifact.sizeInBytes)
 
     Column(
@@ -1098,13 +1096,6 @@ fun ArtifactCard(
                         )
                         ArtifactActionButton(
                             modifier = Modifier.weight(1f),
-                            label = "删除",
-                            icon = Icons.Default.Delete,
-                            container = RedColor,
-                            onClick = { showDeleteConfirm = true },
-                        )
-                        ArtifactActionButton(
-                            modifier = Modifier.weight(1f),
                             label = "分享",
                             icon = Icons.Default.Share,
                             container = Green,
@@ -1125,84 +1116,6 @@ fun ArtifactCard(
         }
     }
 
-
-    if (showDeleteConfirm) {
-        DeleteArtifactDialog(
-            artifactName = artifact.name,
-            artifactSize = sizeText,
-            onConfirm = {
-                vm.deleteArtifact(artifact.id)
-                showDeleteConfirm = false
-            },
-            onDismiss = { showDeleteConfirm = false },
-            c = c
-        )
-    }
-}
-
-@Composable
-fun DeleteArtifactDialog(
-    artifactName: String,
-    artifactSize: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    c: GmColors,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.bgCard,
-        icon = {
-            Icon(Icons.Default.DeleteForever, null, tint = RedColor, modifier = Modifier.size(28.dp))
-        },
-        title = { Text("删除产物", color = c.textPrimary, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.bgItem, RoundedCornerShape(10.dp))
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.Inventory2,
-                        null,
-                        tint = BlueColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        artifactName,
-                        fontSize = 13.sp,
-                        color = c.textPrimary,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Text(
-                    "大小：$artifactSize",
-                    fontSize = 13.sp,
-                    color = c.textSecondary,
-                )
-                Text(
-                    "此操作不可撤销。确认要删除这个产物吗？",
-                    fontSize = 13.sp,
-                    color = c.textTertiary,
-                    lineHeight = 20.sp,
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = RedColor)
-            ) {
-                Text("确认删除")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = c.textSecondary) }
-        },
-    )
 }
 
 fun formatFileSize(bytes: Long): String {

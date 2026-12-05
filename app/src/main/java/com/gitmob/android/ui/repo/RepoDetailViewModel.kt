@@ -1924,19 +1924,6 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         _state.update { it.copy(selectedWorkflowRun = null, workflowJobs = emptyList(), workflowArtifacts = emptyList()) }
     }
 
-    fun deleteArtifact(artifactId: Long) = viewModelScope.launch {
-        try {
-            val success = repository.deleteArtifact(owner, currentRepoName, artifactId)
-            if (success) {
-                _state.update { it.copy(workflowArtifacts = it.workflowArtifacts.filter { it.id != artifactId }, toast = "已删除产物") }
-            } else {
-                _state.update { it.copy(toast = "删除失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "删除失败：${e.message}") }
-        }
-    }
-
     fun downloadArtifact(artifact: GHWorkflowArtifact) {
         val ctx = getApplication<Application>()
         // 直接在 url 后面添加 /zip 构造下载链接

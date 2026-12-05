@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -78,7 +77,7 @@ fun ReleasesTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
+        GmPullToRefresh(
             isRefreshing = state.releasesRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),

@@ -1224,27 +1224,6 @@ class RepoRepository {
     suspend fun getWorkflowRunArtifacts(owner: String, repo: String, runId: Long): List<GHWorkflowArtifact> =
         withContext(Dispatchers.IO) { api.getWorkflowRunArtifacts(owner, repo, runId).artifacts }
 
-    suspend fun deleteArtifact(owner: String, repo: String, artifactId: Long): Boolean =
-        withContext(Dispatchers.IO) {
-            try {
-                val response = api.deleteArtifact(owner, repo, artifactId)
-                val isSuccess = response.isSuccessful || response.code() in listOf(200, 201, 202, 204)
-
-                if (isSuccess) {
-                    LogManager.d("ArtifactDelete", "删除 Artifact #$artifactId 成功（状态码: ${response.code()}）")
-                    true
-                } else {
-                    val errorBody = response.errorBody()?.string() ?: "未知错误"
-                    LogManager.e("ArtifactDelete",
-                        "删除 Artifact #$artifactId 失败，状态码: ${response.code()}, 错误: $errorBody")
-                    false
-                }
-            } catch (e: Exception) {
-                LogManager.e("ArtifactDelete", "删除 Artifact #$artifactId 时发生异常", e)
-                false
-            }
-        }
-
     /**
      * 解析工作流日志 zip 文件
      * 返回 Map：key 为文件名（通常是 job/step 名称），value 为日志内容

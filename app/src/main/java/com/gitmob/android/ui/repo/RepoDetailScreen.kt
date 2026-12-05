@@ -31,10 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -2232,7 +2233,11 @@ fun FilesTab(
     onFileShare: (GHContent) -> Unit = {},
     onFileHistory: (GHContent) -> Unit = {},
 ) {
-    PullToRefreshBox(
+    // README 全文用独立全屏 Dialog 展示：Dialog 有自己的 window，
+    // WebView 可自由滚动，也不会像嵌在列表里那样吃掉列表的竖向手势
+    var readmeFullscreen by remember { mutableStateOf(false) }
+
+    GmPullToRefresh(
         isRefreshing = state.filesRefreshing,
         onRefresh = onRefresh,
     ) {
@@ -2346,14 +2351,25 @@ fun FilesTab(
                             },
                             modifier = Modifier.size(17.dp),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(content.name, fontSize = 13.sp, color = c.textPrimary)
-                            if (isSymlink) {
-                                Text("符号链接", fontSize = 10.sp, color = c.textTertiary)
+                        // 普通文件（绝大多数）不再套一层 Column，直接一个 Text 参与测量
+                        if (isSymlink || isSubmodule) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(content.name, fontSize = 13.sp, color = c.textPrimary)
+                                Text(
+                                    if (isSymlink) "符号链接" else "子模块",
+                                    fontSize = 10.sp,
+                                    color = c.textTertiary,
+                                )
                             }
-                            if (isSubmodule) {
-                                Text("子模块", fontSize = 10.sp, color = c.textTertiary)
-                            }
+                        } else {
+                            Text(
+                                content.name,
+                                fontSize = 13.sp,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         if (!isDir && !isSubmodule) Text(formatSize(content.size), fontSize = 11.sp, color = c.textTertiary)
                         
@@ -2485,9 +2501,9 @@ fun FilesTab(
             // README 区域：仅在根目录 且 文件列表已加载完成时显示，避免双 loading
             if (state.currentPath.isEmpty() && !state.contentsLoading && !state.filesRefreshing) {
                 item(contentType = "readme") {
-                    // 默认折叠成纯文本预览：WebView 放在 LazyColumn 里滚动时会被反复销毁重建、
-                    // 内容高度还会抖动，是文件列表拖动发滞的主要原因；展开后才挂载并固定高度
-                    var readmeExpanded by remember { mutableStateOf(false) }
+                    // WebView 绝不放进 LazyColumn：它会被反复销毁重建、内容高度抖动，
+                    // 还会吃掉竖向手势导致列表滑不动。列表里只放纯文本摘要，
+                    // 全文在全屏 Dialog 里渲染，两边滚动互不干扰
                     // 摘要只在 README 内容变化时算一次，列表重组不重复解析
                     val readmePreview = remember(state.readmeContent) {
                         state.readmeContent?.let { readmePlainPreview(it) }.orEmpty()
@@ -2504,11 +2520,11 @@ fun FilesTab(
                             Spacer(Modifier.weight(1f))
                             if (state.readmeContent != null) {
                                 Text(
-                                    text = if (readmeExpanded) "收起" else "展开全文",
+                                    text = "查看全文",
                                     fontSize = 12.sp,
                                     color = Coral,
                                     modifier = Modifier
-                                        .clickable { readmeExpanded = !readmeExpanded }
+                                        .clickable { readmeFullscreen = true }
                                         .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
                                 )
                             }
@@ -2531,23 +2547,16 @@ fun FilesTab(
                                 }
                             }
                             state.readmeContent != null -> {
-                                if (readmeExpanded) {
-                                    GmMarkdownWebView(
-                                        markdown = state.readmeContent,
-                                        modifier = Modifier.fillMaxWidth().height(380.dp),
-                                    )
-                                } else {
-                                    Text(
-                                        text = readmePreview.ifBlank {
-                                            "（内容以图片 / HTML 为主，点「展开全文」查看）"
-                                        },
-                                        fontSize = 12.sp,
-                                        lineHeight = 19.sp,
-                                        color = c.textSecondary,
-                                        maxLines = 8,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(
+                                    text = readmePreview.ifBlank {
+                                        "（内容以图片 / HTML 为主，点「查看全文」打开）"
+                                    },
+                                    fontSize = 12.sp,
+                                    lineHeight = 19.sp,
+                                    color = c.textSecondary,
+                                    maxLines = 8,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             else -> {
                                 Text("暂无 README 文件", fontSize = 13.sp, color = c.textTertiary)
@@ -2558,6 +2567,46 @@ fun FilesTab(
             }
         }
 
+    }
+
+    // README 全文：独立 window 的全屏 Dialog，WebView 内部正常滚动
+    if (readmeFullscreen && !state.readmeContent.isNullOrEmpty()) {
+        Dialog(
+            onDismissRequest = { readmeFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = c.bgDeep) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "README",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { readmeFullscreen = false }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "关闭",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = c.border, thickness = 0.5.dp)
+                    GmMarkdownWebView(
+                        markdown = state.readmeContent.orEmpty(),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
+            }
+        }
     }
 }
 

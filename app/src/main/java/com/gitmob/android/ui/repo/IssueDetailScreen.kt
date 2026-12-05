@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.gitmob.android.api.*
 import com.gitmob.android.ui.common.*
 import com.gitmob.android.ui.theme.*
@@ -242,7 +241,7 @@ fun IssueDetailScreen(
             )
         },
     ) { paddingValues ->
-            PullToRefreshBox(
+            GmPullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { vm.loadIssueDetail(forceRefresh = true) },
             modifier = Modifier.padding(paddingValues),

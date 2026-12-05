@@ -24,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.MergeType
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +87,7 @@ fun PRTab(
         }
     }
 
-    PullToRefreshBox(isRefreshing = state.prsRefreshing, onRefresh = onRefresh) {
+    GmPullToRefresh(isRefreshing = state.prsRefreshing, onRefresh = onRefresh) {
         Column {
             // ── 筛选工具栏 ────────────────────────────────────────────────
             PRFilterToolbar(state = state, c = c, vm = vm, permission = permission, isArchived = isArchived)
@@ -890,7 +889,7 @@ fun PRDetailScreen(
             )
         }
     ) { paddingValues ->
-        PullToRefreshBox(
+        GmPullToRefresh(
             isRefreshing = state.refreshing,
             onRefresh = { vm.loadPRDetail(forceRefresh = true) },
             modifier = Modifier.padding(paddingValues),

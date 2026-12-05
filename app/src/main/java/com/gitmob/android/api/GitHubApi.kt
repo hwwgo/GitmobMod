@@ -654,13 +654,6 @@ interface GitHubApi {
         @Query("per_page") perPage: Int = 100,
     ): GHWorkflowArtifactsResponse
 
-    @DELETE("repos/{owner}/{repo}/actions/artifacts/{artifactId}")
-    suspend fun deleteArtifact(
-        @Path("owner") owner: String,
-        @Path("repo") repo: String,
-        @Path("artifactId") artifactId: Long,
-    ): Response<Unit>
-
     // ── 仓库订阅（Watch）──────────────────────────────────────────
     @GET("repos/{owner}/{repo}/subscription")
     suspend fun getRepoSubscription(
