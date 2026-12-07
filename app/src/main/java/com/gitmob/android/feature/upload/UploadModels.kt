@@ -8,6 +8,22 @@ package com.gitmob.android.feature.upload
  * - 所有网络调用都复用 ApiClient.api / ApiClient.okHttpClient。
  */
 
+/**
+ * 本次导入的来源。
+ *
+ * zip 只是把文件夹打了包，所以两者共用同一套差异比对
+ * （结构识别 / 覆盖 / 缺失删除 / 镜像），只有「文件从哪读」不同。
+ */
+enum class ImportSource(
+    /** 「导入 zip」「导入文件夹」 */
+    val importPhrase: String,
+    /** 「与 zip 完全一致」「与文件夹完全一致」 */
+    val sameAsPhrase: String,
+) {
+    ZIP("导入 zip", "与 zip 完全一致"),
+    FOLDER("导入文件夹", "与文件夹完全一致"),
+}
+
 /** 单个文件在本次上传计划中的状态 */
 enum class UploadStatus {
     /** 仓库里没有 → 新增 */
@@ -45,9 +61,10 @@ data class UploadEntry(
     val defaultChecked: Boolean = true,
 )
 
-/** zip 结构识别结果，仅用于展示与阈值判断 */
-data class ZipMeta(
-    val fileName: String = "",
+/** 导入结构识别结果（zip / 文件夹共用），用于展示与阈值判断 */
+data class ImportMeta(
+    /** zip 文件名或文件夹名 */
+    val sourceName: String = "",
     val entryCount: Int = 0,
     /** 自动剥掉的顶层目录层数（0/1/2） */
     val strippedLevels: Int = 0,
@@ -73,14 +90,15 @@ data class UploadPlan(
     val repoFileCount: Int,
     /** 上传目标目录（仓库内相对路径，根目录为空串） */
     val targetDir: String,
-    val zip: ZipMeta? = null,
+    val meta: ImportMeta? = null,
     /** 是否允许“镜像 / 清空仓库” */
     val mirrorAvailable: Boolean = false,
     /** 不允许时的原因 */
     val mirrorBlockReason: String? = null,
     /** zip 解压临时目录，上传结束或取消后清理 */
     val extractionDir: String? = null,
-    val isZip: Boolean = false,
+    /** 导入来源：zip / 文件夹 */
+    val source: ImportSource,
 ) {
     val newCount: Int get() = entries.count { it.status == UploadStatus.NEW }
     val modifiedCount: Int get() = entries.count { it.status == UploadStatus.MODIFIED }

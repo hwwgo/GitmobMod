@@ -61,6 +61,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gitmob.android.feature.upload.FolderImporter
+import com.gitmob.android.feature.upload.RepoSnapshot
 import com.gitmob.android.feature.upload.RepoSnapshotLoader
 import com.gitmob.android.feature.upload.UploadPlan
 import com.gitmob.android.feature.upload.UploadReviewSheetV2
@@ -149,31 +151,24 @@ fun RepoDetailScreen(
     var showUploadFolderPicker by remember { mutableStateOf(false) }
     var showUploadFilePicker   by remember { mutableStateOf(false) }
     var showUploadZipPicker    by remember { mutableStateOf(false) }
-    // zip 上传：计划（覆盖/新增/缺失）与结构分析状态（只有 zip 走这套逻辑）
+    // zip / 文件夹导入：计划（覆盖/新增/缺失）与结构分析状态
     var uploadPlan      by remember { mutableStateOf<UploadPlan?>(null) }
     var uploadAnalyzing by remember { mutableStateOf(false) }
+    var analyzeTitle    by remember { mutableStateOf("") }
     val uploadScope = rememberCoroutineScope()
 
-    /** 只有“上传 ZIP”入口会调用：拉仓库树 → 识别结构 → 生成导入计划 */
-    fun analyzeZip(zipPath: String, repoBase: String) {
-        if (zipPath.isBlank()) return
+    /**
+     * ZIP 与文件夹共用的分析入口：拉仓库树 → 识别结构 → 生成导入计划。
+     * 两个入口的区别只有「文件从哪读」，差异比对全程同一套代码。
+     */
+    fun analyzeImport(label: String, title: String, build: suspend (RepoSnapshot) -> UploadPlan) {
         uploadAnalyzing = true
+        analyzeTitle = title
         val branch = state.currentBranch
         uploadScope.launch {
             val result = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val snapshot = RepoSnapshotLoader
-                        .load(owner, repoName, branch)
-                    ZipImporter.cleanupStale(context)
-                    ZipImporter.analyze(
-                        context = context,
-                        zipPath = zipPath,
-                        targetDir = repoBase,
-                        snapshot = snapshot,
-                        defaultOverwrite = UploadSettings.defaultOverwrite(context),
-                        defaultMissing = UploadSettings.defaultMissing(context),
-                        mirrorThreshold = UploadSettings.mirrorThreshold(context),
-                    )
+                    build(RepoSnapshotLoader.load(owner, repoName, branch))
                 }
             }
             uploadAnalyzing = false
@@ -183,9 +178,40 @@ fun RepoDetailScreen(
                 showUploadReviewSheet = true
             }.onFailure { e ->
                 android.widget.Toast.makeText(
-                    context, e.message ?: "zip 分析失败", android.widget.Toast.LENGTH_LONG,
+                    context, e.message ?: "$label 分析失败", android.widget.Toast.LENGTH_LONG,
                 ).show()
             }
+        }
+    }
+
+    fun analyzeZip(zipPath: String, repoBase: String) {
+        if (zipPath.isBlank()) return
+        analyzeImport("ZIP", "正在分析 ZIP 结构与仓库差异…") { snapshot ->
+            ZipImporter.cleanupStale(context)
+            ZipImporter.analyze(
+                context = context,
+                zipPath = zipPath,
+                targetDir = repoBase,
+                snapshot = snapshot,
+                defaultOverwrite = UploadSettings.defaultOverwrite(context),
+                defaultMissing = UploadSettings.defaultMissing(context),
+                mirrorThreshold = UploadSettings.mirrorThreshold(context),
+            )
+        }
+    }
+
+    /** 上传文件夹：与 zip 完全同一套检查（结构识别 / 覆盖 / 缺失 / 镜像） */
+    fun analyzeFolder(folderPath: String, repoBase: String) {
+        if (folderPath.isBlank()) return
+        analyzeImport("文件夹", "正在分析文件夹结构与仓库差异…") { snapshot ->
+            FolderImporter.analyze(
+                folderPath = folderPath,
+                targetDir = repoBase,
+                snapshot = snapshot,
+                defaultOverwrite = UploadSettings.defaultOverwrite(context),
+                defaultMissing = UploadSettings.defaultMissing(context),
+                mirrorThreshold = UploadSettings.mirrorThreshold(context),
+            )
         }
     }
 
@@ -1833,11 +1859,8 @@ fun RepoDetailScreen(
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { localDir, _ ->
-                val repoBase = state.currentPath
-                uploadPlan = null
-                uploadEntries = scanDirectory(java.io.File(localDir), repoBase)
                 showUploadFolderPicker = false
-                showUploadReviewSheet  = true
+                analyzeFolder(localDir, state.currentPath)
             },
             onDismiss = { showUploadFolderPicker = false },
         )
@@ -1937,7 +1960,7 @@ fun RepoDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(color = Coral, modifier = Modifier.size(40.dp), strokeWidth = 3.dp)
-                Text("正在分析 ZIP 结构与仓库差异…", fontSize = 13.sp, color = c.textPrimary)
+                Text(analyzeTitle, fontSize = 13.sp, color = c.textPrimary)
                 Text("文件较多时可能需要几秒", fontSize = 11.sp, color = c.textTertiary)
             }
         }

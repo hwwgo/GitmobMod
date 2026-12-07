@@ -67,7 +67,7 @@ private val DANGER = Color(0xFFD32F2F)
  * 上传确认面板（覆盖 / 新增 / 未变化 / 缺失 / 超限）。
  *
  * - 新增与覆盖默认勾选，未变化默认不勾选
- * - “与 zip 完全一致 / 上传前清空仓库”开关 → replaceAll
+ * - “与 zip / 文件夹完全一致（删除缺失文件）”开关 → replaceAll
  * - 只有点下最终确认（危险操作再确认一次）才会真的上传
  */
 @Composable
@@ -168,7 +168,7 @@ fun UploadReviewSheetV2(
                     Icon(Icons.Default.CloudUpload, null, tint = Coral, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (plan.isZip) "确认导入 zip" else "确认上传文件",
+                        "确认${plan.source.importPhrase}",
                         fontSize = 15.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.weight(1f))
@@ -185,7 +185,7 @@ fun UploadReviewSheetV2(
                     if (plan.tooLargeCount > 0) SummaryChip("超限", plan.tooLargeCount, DANGER)
                     SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
                 }
-                plan.zip?.let { zip ->
+                plan.meta?.let { zip ->
                     Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier
@@ -195,7 +195,7 @@ fun UploadReviewSheetV2(
                     ) {
                         Text(
                             buildString {
-                                append(zip.fileName)
+                                append(zip.sourceName)
                                 append(" · 命中 ${zip.matchPercent}%")
                                 if (zip.strippedLevels > 0 && zip.wrapper != null) {
                                     append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
@@ -272,7 +272,7 @@ fun UploadReviewSheetV2(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (plan.isZip) "与 zip 完全一致（删除缺失文件）" else "上传前清空仓库",
+                            "${plan.source.sameAsPhrase}（删除缺失文件）",
                             fontSize = 13.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
                         )
                         Text(
@@ -358,11 +358,7 @@ fun UploadReviewSheetV2(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
-                            replaceAll -> if (plan.isZip) {
-                                "镜像上传：保留 ${selected.size} 个，删除 $deleteCount 个"
-                            } else {
-                                "清空并上传：保留 ${selected.size} 个，删除 $deleteCount 个"
-                            }
+                            replaceAll -> "镜像上传：保留 ${selected.size} 个，删除 $deleteCount 个"
                             manualDeleteCount > 0 && uploadCount > 0 ->
                                 "上传 $uploadCount 个、删除 $manualDeleteCount 个"
                             manualDeleteCount > 0 -> "删除 $manualDeleteCount 个文件"
@@ -381,7 +377,7 @@ fun UploadReviewSheetV2(
             containerColor = c.bgCard,
             title = {
                 Text(
-                    if (plan.isZip) "确认镜像导入？" else "确认清空仓库？",
+                    "确认镜像导入？",
                     color = c.textPrimary, fontWeight = FontWeight.SemiBold,
                 )
             },
@@ -519,16 +515,8 @@ private fun defaultCommitMessage(plan: UploadPlan, summary: UploadSummary): Stri
         if (summary.overwriteCount > 0) add("覆盖 ${summary.overwriteCount} 个")
         if (summary.deleteCount > 0) add("删除 ${summary.deleteCount} 个")
     }
-    return if (plan.isZip) {
-        if (detail.isEmpty()) "导入 zip" else "导入 zip（${detail.joinToString("，")}）"
-    } else {
-        val written = summary.newCount + summary.overwriteCount
-        when {
-            detail.isEmpty() -> "上传文件"
-            written == 0 -> "删除 ${summary.deleteCount} 个文件"
-            else -> "上传 $written 个文件（${detail.joinToString("，")}）"
-        }
-    }
+    val head = plan.source.importPhrase
+    return if (detail.isEmpty()) head else "$head（${detail.joinToString("，")}）"
 }
 
 private fun formatSize(bytes: Long): String = when {

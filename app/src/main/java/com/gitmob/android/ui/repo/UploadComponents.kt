@@ -45,25 +45,6 @@ data class UploadFileEntry(
 )
 
 // ─── 工具函数 ─────────────────────────────────────────────────────────────────
-/** 递归扫描目录，返回所有文件的 (绝对路径, 相对于rootDir的相对路径) */
-fun scanDirectory(rootDir: File, repoBasePath: String): List<UploadFileEntry> {
-    if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
-    val results = mutableListOf<UploadFileEntry>()
-    fun walk(dir: File, relativeDir: String) {
-        dir.listFiles()?.sortedWith(compareBy({ it.isFile }, { it.name }))?.forEach { f ->
-            val relPath = if (relativeDir.isEmpty()) f.name else "$relativeDir/${f.name}"
-            if (f.isDirectory) {
-                walk(f, relPath)
-            } else {
-                val repoTarget = if (repoBasePath.isEmpty()) relPath else "$repoBasePath/$relPath"
-                results.add(UploadFileEntry(f.absolutePath, repoTarget, f.length()))
-            }
-        }
-    }
-    walk(rootDir, "")
-    return results
-}
-
 fun formatUploadSize(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
     bytes >= 1024        -> "%.1f KB".format(bytes / 1024.0)
@@ -72,7 +53,9 @@ fun formatUploadSize(bytes: Long): String = when {
 
 // ─── UploadSourceSheet ────────────────────────────────────────────────────────
 /**
- * 第一步弹窗：选择"上传文件"还是"上传文件夹"
+ * 第一步弹窗：选择 文件 / 文件夹 / 仓库 ZIP 包
+ *
+ * 文件夹与 ZIP 走同一套导入管线（结构识别、覆盖、缺失删除、镜像）。
  */
 @Composable
 fun UploadSourceSheet(
@@ -149,12 +132,12 @@ fun UploadSourceSheet(
 
             Spacer(Modifier.height(2.dp))
 
-            UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，走原版上传逻辑", c, onPickFiles)
-            UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，走原版上传逻辑", c, onPickFolder)
+            UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，逐条确认后上传", c, onPickFiles)
+            UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，与 ZIP 走同一套差异检查", c, onPickFolder)
             UploadOptionRow(Icons.Default.Archive, Green, "上传仓库 ZIP 包", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
 
             Text(
-                "只有 ZIP 入口支持覆盖、镜像与清空；文件和文件夹保持原版行为。",
+                "文件夹与 ZIP 使用同一套检查：结构识别、覆盖同名、删除缺失文件、镜像清空。",
                 fontSize = 10.sp, color = c.textTertiary, lineHeight = 14.sp,
             )
         }
