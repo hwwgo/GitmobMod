@@ -26,9 +26,7 @@ object ZipImporter {
         zipPath: String,
         targetDir: String,
         snapshot: RepoSnapshot,
-        defaultOverwrite: Boolean,
-        defaultMissing: Boolean,
-        mirrorThreshold: Int,
+        options: UploadOptions,
     ): UploadPlan {
         val file = File(zipPath)
         require(file.exists() && file.isFile) { "压缩包不存在：$zipPath" }
@@ -38,28 +36,25 @@ object ZipImporter {
         val extractionDir = File(context.cacheDir, "zip_import/${System.currentTimeMillis()}")
         var success = false
         try {
+            // 清洗与建索引合并成一趟：每个条目名只清洗一次
             val cleaned = ArrayList<RawEntry>()
+            val entryByName = HashMap<String, ZipEntry>(opened.entries.size)
             var skipped = 0
+            var totalBytes = 0L
             for (entry in opened.entries) {
                 if (entry.isDirectory) continue
                 val name = ImportMapper.normalizeName(entry.name)
-                if (name == null) { skipped++; continue }
-                if (ImportMapper.isJunk(name)) { skipped++; continue }
+                if (name == null || ImportMapper.isJunk(name)) { skipped++; continue }
                 cleaned.add(RawEntry(name, entry.size))
+                totalBytes += if (entry.size > 0) entry.size else 0L
+                if (!entryByName.containsKey(name)) entryByName[name] = entry
             }
             require(cleaned.isNotEmpty()) { "压缩包里没有可导入的文件" }
             require(cleaned.size <= UploadLimits.MAX_ENTRIES) {
                 "压缩包文件过多（${cleaned.size} 个），请分批导入"
             }
-            val totalBytes = cleaned.sumOf { if (it.size > 0) it.size else 0L }
             require(totalBytes <= UploadLimits.MAX_EXTRACT_BYTES) {
                 "压缩包解压后过大（约 ${totalBytes / 1024 / 1024} MB），已中止"
-            }
-
-            val entryByName = HashMap<String, ZipEntry>(cleaned.size)
-            for (entry in opened.entries) {
-                val n = ImportMapper.normalizeName(entry.name) ?: continue
-                if (!entryByName.containsKey(n)) entryByName[n] = entry
             }
 
             extractionDir.mkdirs()
@@ -98,9 +93,7 @@ object ZipImporter {
                 candidates = candidates,
                 targetDir = targetDir,
                 snapshot = snapshot,
-                defaultOverwrite = defaultOverwrite,
-                defaultMissing = defaultMissing,
-                mirrorThreshold = mirrorThreshold,
+                options = options,
                 source = ImportSource.ZIP,
                 sourceName = file.name,
                 skipped = skipped,

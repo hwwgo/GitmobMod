@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gitmob.android.api.GHContent
+import com.gitmob.android.feature.upload.formatSize
 import com.gitmob.android.ui.theme.*
 import java.io.File
 
@@ -44,12 +45,6 @@ data class UploadFileEntry(
     val tooLarge: Boolean = sizeBytes > MAX_FILE_BYTES,
 )
 
-// ─── 工具函数 ─────────────────────────────────────────────────────────────────
-fun formatUploadSize(bytes: Long): String = when {
-    bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
-    bytes >= 1024        -> "%.1f KB".format(bytes / 1024.0)
-    else                 -> "$bytes B"
-}
 
 // ─── UploadSourceSheet ────────────────────────────────────────────────────────
 /**
@@ -276,7 +271,7 @@ fun UploadReviewSheet(
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
-                        "${validEntries.size}/${allEntries.size} 个文件  ${formatUploadSize(totalBytes)}",
+                        "${validEntries.size}/${allEntries.size} 个文件  ${formatSize(totalBytes)}",
                         fontSize = 11.sp, color = c.textTertiary,
                     )
                     Spacer(Modifier.width(8.dp))
@@ -359,7 +354,7 @@ fun UploadReviewSheet(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                formatUploadSize(entry.sizeBytes),
+                                formatSize(entry.sizeBytes),
                                 fontSize = 10.sp,
                                 color = when {
                                     entry.tooLarge || isDuplicate -> Color(0xFFD32F2F)

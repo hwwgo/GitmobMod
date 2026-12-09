@@ -193,9 +193,7 @@ fun RepoDetailScreen(
                 zipPath = zipPath,
                 targetDir = repoBase,
                 snapshot = snapshot,
-                defaultOverwrite = UploadSettings.defaultOverwrite(context),
-                defaultMissing = UploadSettings.defaultMissing(context),
-                mirrorThreshold = UploadSettings.mirrorThreshold(context),
+                options = UploadSettings.options(context),
             )
         }
     }
@@ -208,9 +206,7 @@ fun RepoDetailScreen(
                 folderPath = folderPath,
                 targetDir = repoBase,
                 snapshot = snapshot,
-                defaultOverwrite = UploadSettings.defaultOverwrite(context),
-                defaultMissing = UploadSettings.defaultMissing(context),
-                mirrorThreshold = UploadSettings.mirrorThreshold(context),
+                options = UploadSettings.options(context),
             )
         }
     }

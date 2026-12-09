@@ -18,9 +18,7 @@ object FolderImporter {
         folderPath: String,
         targetDir: String,
         snapshot: RepoSnapshot,
-        defaultOverwrite: Boolean,
-        defaultMissing: Boolean,
-        mirrorThreshold: Int,
+        options: UploadOptions,
     ): UploadPlan {
         val root = File(folderPath)
         require(root.exists() && root.isDirectory) { "文件夹不存在：$folderPath" }
@@ -31,12 +29,14 @@ object FolderImporter {
 
         val candidates = ArrayList<ImportCandidate>()
         var skipped = 0
+        var totalBytes = 0L
 
         fun walk(dir: File, relativeDir: String) {
             val children = dir.listFiles() ?: return
-            for (child in children.sortedWith(compareBy({ it.isFile }, { it.name }))) {
+            for (child in children) {
                 val relative = if (relativeDir.isEmpty()) child.name else "$relativeDir/${child.name}"
                 val name = "$rootName/$relative"
+                // 垃圾目录（.git / __MACOSX）在这里整棵剪掉，垃圾文件同样跳过
                 if (ImportMapper.isJunk(name)) { skipped++; continue }
                 // 符号链接不跟随，避免环与越界
                 if (runCatching { Files.isSymbolicLink(child.toPath()) }.getOrDefault(false)) {
@@ -49,6 +49,7 @@ object FolderImporter {
                 }
                 if (!child.isFile || !child.canRead()) { skipped++; continue }
                 val size = child.length()
+                totalBytes += size
                 val tooLarge = size > UploadLimits.MAX_FILE_BYTES
                 candidates.add(
                     ImportCandidate(
@@ -66,7 +67,6 @@ object FolderImporter {
         require(candidates.size <= UploadLimits.MAX_ENTRIES) {
             "文件夹文件过多（${candidates.size} 个），请分批上传"
         }
-        val totalBytes = candidates.sumOf { it.sizeBytes }
         require(totalBytes <= UploadLimits.MAX_EXTRACT_BYTES) {
             "文件夹内容过大（约 ${totalBytes / 1024 / 1024} MB，上限 " +
                 "${UploadLimits.MAX_EXTRACT_BYTES / 1024 / 1024} MB），已中止"
@@ -76,9 +76,7 @@ object FolderImporter {
             candidates = candidates,
             targetDir = targetDir,
             snapshot = snapshot,
-            defaultOverwrite = defaultOverwrite,
-            defaultMissing = defaultMissing,
-            mirrorThreshold = mirrorThreshold,
+            options = options,
             source = ImportSource.FOLDER,
             sourceName = rootName,
             skipped = skipped,

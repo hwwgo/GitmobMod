@@ -105,11 +105,22 @@ data class UploadPlan(
     val unchangedCount: Int get() = entries.count { it.status == UploadStatus.UNCHANGED }
     val missingCount: Int get() = entries.count { it.status == UploadStatus.MISSING }
     val tooLargeCount: Int get() = entries.count { it.status == UploadStatus.TOO_LARGE }
-
-    /** 可勾选的条目：超限项无法上传，其余（含 MISSING）都由用户决定 */
-    val selectable: List<UploadEntry>
-        get() = entries.filter { it.status != UploadStatus.TOO_LARGE }
 }
+
+/**
+ * 一次导入要用到的设置快照。
+ *
+ * 三个值总是同时用到，打包传参比在各处逐个读取、逐个形参更省事，
+ * 也保证同一次导入里三者的取值来自同一时刻。
+ */
+data class UploadOptions(
+    /** 覆盖同名文件是否默认勾选 */
+    val defaultOverwrite: Boolean = true,
+    /** 缺失文件是否默认勾选（勾选 = 删除） */
+    val defaultMissing: Boolean = false,
+    /** 镜像所需的最低覆盖率（%） */
+    val mirrorThreshold: Int = UploadSettings.DEFAULT_THRESHOLD,
+)
 
 /** 上传相关的硬性限制 */
 object UploadLimits {

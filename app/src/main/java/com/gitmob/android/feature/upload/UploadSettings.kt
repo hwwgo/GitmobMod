@@ -43,6 +43,13 @@ object UploadSettings {
     fun mirrorThreshold(context: Context): Int =
         prefs(context).getInt(KEY_THRESHOLD, DEFAULT_THRESHOLD).coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
 
+    /** 三个导入相关设置的快照，供 zip / 文件夹导入一次性取用 */
+    fun options(context: Context) = UploadOptions(
+        defaultOverwrite = defaultOverwrite(context),
+        defaultMissing = defaultMissing(context),
+        mirrorThreshold = mirrorThreshold(context),
+    )
+
     fun setMirrorThreshold(context: Context, value: Int) {
         prefs(context).edit()
             .putInt(KEY_THRESHOLD, value.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD))

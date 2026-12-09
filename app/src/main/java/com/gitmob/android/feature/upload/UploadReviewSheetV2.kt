@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,41 +99,32 @@ fun UploadReviewSheetV2(
             )
         )
     }
-    val selectable = plan.selectable
-    val selected = selectable.filter { checked[it.repoPath] == true }
-    val selectedExisting = selected.count {
-        it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED
-    }
-    // 真正会被写入的文件数（未变化的文件不产生提交，不计入）
-    val uploadCount = selected.count {
-        it.status == UploadStatus.NEW || it.status == UploadStatus.MODIFIED
-    }
-    val manualDeleteCount = if (replaceAll) 0 else selected.count { it.status == UploadStatus.MISSING }
-    val deleteCount = if (replaceAll) {
-        (plan.repoFileCount - selectedExisting).coerceAtLeast(0)
-    } else {
-        manualDeleteCount
-    }
+    // 勾选结果的所有统计一次算完：以前是 8 次独立遍历（filter/count/sumOf 各算一遍），
+    // 上千个文件时每勾一下都要扫八遍；derivedStateOf 还保证只在勾选真变了才重算
+    val stats by remember(plan) { derivedStateOf { computeStats(plan, checked, replaceAll) } }
+    val selected = stats.selected
+    val deleteCount = stats.deleteCount
     // 提交信息按「本次真正会发生的事」统计：
     // 新增 = 勾选的新文件；覆盖 = 勾选的已存在且内容不同；删除 = 镜像差额或手动勾选的缺失项
     val summary = UploadSummary(
-        newCount = selected.count { it.status == UploadStatus.NEW },
-        overwriteCount = selected.count { it.status == UploadStatus.MODIFIED },
+        newCount = stats.newCount,
+        overwriteCount = stats.overwriteCount,
         deleteCount = deleteCount,
     )
     // 还没手动改过提交信息时，让默认文案跟着勾选结果走（例如勾上删除后补上「删除 N」）
     LaunchedEffect(summary) {
         if (!messageEdited) message = defaultCommitMessage(plan, summary)
     }
-    val uncheckedExisting = if (replaceAll) {
-        plan.entries.count {
-            (it.status == UploadStatus.MODIFIED || it.status == UploadStatus.UNCHANGED) &&
-                checked[it.repoPath] != true
-        }
-    } else 0
+    val uncheckedExisting = stats.uncheckedExisting
+
     // 全选只覆盖「上传类」条目：删除是破坏性操作，必须逐条勾选，不能被全选顺带勾上
-    val uploadable = selectable.filter { it.status != UploadStatus.MISSING }
-    val allChecked = uploadable.isNotEmpty() && uploadable.all { checked[it.repoPath] == true }
+    fun setAllUploadable(select: Boolean) {
+        plan.entries.forEach { entry ->
+            if (entry.status != UploadStatus.TOO_LARGE && entry.status != UploadStatus.MISSING) {
+                checked[entry.repoPath] = select
+            }
+        }
+    }
 
     fun applyReplaceAll(on: Boolean) {
         replaceAll = on
@@ -222,24 +214,20 @@ fun UploadReviewSheetV2(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            val target = !allChecked
-                            uploadable.forEach { checked[it.repoPath] = target }
+                            setAllUploadable(!stats.allUploadableChecked)
                         }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
-                        checked = allChecked,
-                        onCheckedChange = { v -> uploadable.forEach { checked[it.repoPath] = v } },
+                        checked = stats.allUploadableChecked,
+                        onCheckedChange = { v -> setAllUploadable(v) },
                         colors = CheckboxDefaults.colors(checkedColor = Coral),
                     )
                     Text("全选待上传", fontSize = 13.sp, color = c.textPrimary)
                     Spacer(Modifier.weight(1f))
-                    val selectedBytesText = formatSize(
-                        selected.filter { it.status != UploadStatus.MISSING }.sumOf { it.sizeBytes }
-                    )
                     Text(
-                        "${selected.size}/${selectable.size} 个  $selectedBytesText",
+                        "${selected.size}/${stats.selectableCount} 个  ${formatSize(stats.selectedBytes)}",
                         fontSize = 10.sp, color = c.textTertiary,
                     )
                 }
@@ -307,9 +295,9 @@ fun UploadReviewSheetV2(
                         },
                         fontSize = 10.sp, color = if (uncheckedExisting > 0) Yellow else DANGER,
                     )
-                } else if (manualDeleteCount > 0) {
+                } else if (stats.manualDeleteCount > 0) {
                     Text(
-                        "勾选的 $manualDeleteCount 个缺失文件会从仓库删除，删除可通过提交历史回滚",
+                        "勾选的 ${stats.manualDeleteCount} 个缺失文件会从仓库删除，删除可通过提交历史回滚",
                         fontSize = 10.sp, color = DANGER,
                     )
                 }
@@ -334,16 +322,17 @@ fun UploadReviewSheetV2(
                     ),
                 )
 
-                val onlyDeleting = !replaceAll && manualDeleteCount > 0 && uploadCount == 0
+                val onlyDeleting =
+                    !replaceAll && stats.manualDeleteCount > 0 && stats.uploadCount == 0
                 Button(
                     onClick = {
                         when {
-                            uploadCount == 0 && deleteCount == 0 -> Unit
+                            stats.uploadCount == 0 && deleteCount == 0 -> Unit
                             replaceAll -> showDangerConfirm = true
                             else -> onConfirm(selected, false, message.ifBlank { defaultCommitMessage(plan, summary) })
                         }
                     },
-                    enabled = uploadCount > 0 || deleteCount > 0,
+                    enabled = stats.uploadCount > 0 || deleteCount > 0,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (replaceAll || onlyDeleting) DANGER else Coral,
@@ -359,10 +348,10 @@ fun UploadReviewSheetV2(
                     Text(
                         when {
                             replaceAll -> "镜像上传：保留 ${selected.size} 个，删除 $deleteCount 个"
-                            manualDeleteCount > 0 && uploadCount > 0 ->
-                                "上传 $uploadCount 个、删除 $manualDeleteCount 个"
-                            manualDeleteCount > 0 -> "删除 $manualDeleteCount 个文件"
-                            else -> "上传 $uploadCount 个文件"
+                            stats.manualDeleteCount > 0 && stats.uploadCount > 0 ->
+                                "上传 ${stats.uploadCount} 个、删除 ${stats.manualDeleteCount} 个"
+                            stats.manualDeleteCount > 0 -> "删除 ${stats.manualDeleteCount} 个文件"
+                            else -> "上传 ${stats.uploadCount} 个文件"
                         },
                         fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     )
@@ -501,6 +490,97 @@ private fun statusColor(status: UploadStatus): Color = when (status) {
 }
 
 /**
+ * 面板上所有依赖勾选状态的统计值，一趟遍历算完。
+ *
+ * @param selected 已勾选且可选的条目（顺序与 plan.entries 一致）
+ * @param selectableCount 可选条目总数（不含超限）
+ * @param selectedExisting 已勾选且仓库里已存在的条目数（覆盖 + 未变化）
+ * @param uploadCount 真正会被写入的条目数（新增 + 覆盖，未变化不产生提交）
+ * @param manualDeleteCount 逐条勾选的缺失项数量
+ * @param deleteCount 本次提交会删掉的仓库文件数（镜像差额 或 手动勾选的缺失项）
+ * @param allUploadableChecked 「上传类」条目是否全被勾选（全选框状态）
+ * @param uncheckedExisting 镜像模式下未勾选的已存在文件数（会被删除）
+ * @param selectedBytes 已勾选且需要写入的字节数（不含缺失项）
+ */
+private data class SheetStats(
+    val selected: List<UploadEntry>,
+    val selectableCount: Int,
+    val selectedExisting: Int,
+    val uploadCount: Int,
+    val manualDeleteCount: Int,
+    val deleteCount: Int,
+    val newCount: Int,
+    val overwriteCount: Int,
+    val allUploadableChecked: Boolean,
+    val uncheckedExisting: Int,
+    val selectedBytes: Long,
+)
+
+private fun computeStats(
+    plan: UploadPlan,
+    checked: Map<String, Boolean>,
+    replaceAll: Boolean,
+): SheetStats {
+    val selected = ArrayList<UploadEntry>()
+    var selectableCount = 0
+    var selectedExisting = 0
+    var uploadCount = 0
+    var manualDeleteCount = 0
+    var newCount = 0
+    var overwriteCount = 0
+    var uncheckedExisting = 0
+    var uploadableCount = 0
+    var uploadableChecked = 0
+    var selectedBytes = 0L
+
+    for (entry in plan.entries) {
+        if (entry.status == UploadStatus.TOO_LARGE) continue
+        selectableCount++
+        val isChecked = checked[entry.repoPath] == true
+        val isMissing = entry.status == UploadStatus.MISSING
+        // 全选框只管「上传类」条目，删除必须逐条勾选
+        if (!isMissing) {
+            uploadableCount++
+            if (isChecked) uploadableChecked++
+        } else if (isChecked && !replaceAll) {
+            manualDeleteCount++
+        }
+        if (!isChecked) {
+            if (entry.status == UploadStatus.MODIFIED || entry.status == UploadStatus.UNCHANGED) {
+                uncheckedExisting++
+            }
+            continue
+        }
+        selected.add(entry)
+        when (entry.status) {
+            UploadStatus.NEW -> { uploadCount++; newCount++ }
+            UploadStatus.MODIFIED -> { uploadCount++; overwriteCount++; selectedExisting++ }
+            UploadStatus.UNCHANGED -> selectedExisting++
+            UploadStatus.MISSING, UploadStatus.TOO_LARGE -> Unit
+        }
+        if (!isMissing) selectedBytes += entry.sizeBytes
+    }
+
+    return SheetStats(
+        selected = selected,
+        selectableCount = selectableCount,
+        selectedExisting = selectedExisting,
+        uploadCount = uploadCount,
+        manualDeleteCount = manualDeleteCount,
+        deleteCount = if (replaceAll) {
+            (plan.repoFileCount - selectedExisting).coerceAtLeast(0)
+        } else {
+            manualDeleteCount
+        },
+        newCount = newCount,
+        overwriteCount = overwriteCount,
+        allUploadableChecked = uploadableCount > 0 && uploadableCount == uploadableChecked,
+        uncheckedExisting = if (replaceAll) uncheckedExisting else 0,
+        selectedBytes = selectedBytes,
+    )
+}
+
+/**
  * 本次提交实际会发生的变更（按勾选结果统计，而不是按 zip 的全量差异）。
  */
 private data class UploadSummary(
@@ -517,12 +597,6 @@ private fun defaultCommitMessage(plan: UploadPlan, summary: UploadSummary): Stri
     }
     val head = plan.source.importPhrase
     return if (detail.isEmpty()) head else "$head（${detail.joinToString("，")}）"
-}
-
-private fun formatSize(bytes: Long): String = when {
-    bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
-    bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0)
-    else -> "$bytes B"
 }
 
 @Composable

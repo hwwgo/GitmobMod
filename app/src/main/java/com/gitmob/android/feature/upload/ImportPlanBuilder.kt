@@ -5,7 +5,7 @@ import java.io.File
 /**
  * 导入内容里的一条候选文件（ZIP 条目或文件夹里的文件）。
  *
- * @param name     相对「导入根」的路径，用于结构映射
+ * @param name      相对「导入根」的路径，用于结构映射
  * @param localPath 本地可读文件；超限时为空
  */
 internal data class ImportCandidate(
@@ -27,10 +27,9 @@ internal object ImportPlanBuilder {
         candidates: List<ImportCandidate>,
         targetDir: String,
         snapshot: RepoSnapshot,
-        defaultOverwrite: Boolean,
-        defaultMissing: Boolean,
-        mirrorThreshold: Int,
+        options: UploadOptions,
         source: ImportSource,
+        /** zip 文件名或文件夹名，仅用于展示 */
         sourceName: String,
         /** 已被过滤掉的条目数（垃圾文件、不可读、未映射等） */
         skipped: Int,
@@ -39,48 +38,35 @@ internal object ImportPlanBuilder {
     ): UploadPlan {
         require(candidates.isNotEmpty()) { "没有可导入的文件" }
 
-        val names = candidates.map { it.name }
-        val repoPaths = snapshot.files.keys
-        val choice = ImportMapper.chooseMapping(names, targetDir, repoPaths, snapshot.fileCount == 0)
-
-        // 统计命中与覆盖
-        val matchedRepo = HashSet<String>()
-        for (name in names) {
-            val repoPath = choice.mapping[name] ?: continue
-            if (repoPaths.contains(repoPath)) matchedRepo.add(repoPath)
-        }
-        val matchPercent = if (choice.mapping.isEmpty()) 0 else choice.matched * 100 / choice.mapping.size
-        val coveragePercent = if (snapshot.fileCount == 0) 100 else matchedRepo.size * 100 / snapshot.fileCount
+        val choice = ImportMapper.chooseMapping(
+            names = candidates.map { it.name },
+            targetDir = targetDir,
+            repoPaths = snapshot.files.keys,
+            repoEmpty = snapshot.fileCount == 0,
+        )
 
         var skip = skipped
+        var matchedRepo = 0
         val entries = ArrayList<UploadEntry>(candidates.size)
         val planned = HashSet<String>(candidates.size)
 
-        for (candidate in candidates) {
-            val repoPath = choice.mapping[candidate.name]
+        for (i in candidates.indices) {
+            val repoPath = choice.paths[i]
             if (repoPath == null) { skip++; continue }
             if (!planned.add(repoPath)) { skip++; continue } // 同一仓库路径出现多次
 
+            val candidate = candidates[i]
             val existing = snapshot.file(repoPath)
-            val size = candidate.sizeBytes
+            // 命中数按「去重后的仓库路径」统计，直接在这里累加，省掉一趟独立遍历
+            if (existing != null) matchedRepo++
+
             if (candidate.tooLarge || candidate.localPath.isEmpty()) {
-                entries.add(
-                    UploadEntry(
-                        repoPath = repoPath,
-                        localPath = "",
-                        sizeBytes = size,
-                        oldSizeBytes = existing?.size ?: 0L,
-                        status = UploadStatus.TOO_LARGE,
-                        existingSha = existing?.sha,
-                        mode = existing?.mode ?: "100644",
-                        defaultChecked = false,
-                    )
-                )
+                entries.add(tooLargeEntry(repoPath, candidate.sizeBytes, existing))
                 continue
             }
 
             val localFile = File(candidate.localPath)
-            if (!localFile.exists() || !localFile.isFile) { skip++; continue }
+            if (!localFile.isFile) { skip++; continue }
 
             val status = when {
                 existing == null -> UploadStatus.NEW
@@ -91,14 +77,14 @@ internal object ImportPlanBuilder {
                 UploadEntry(
                     repoPath = repoPath,
                     localPath = localFile.absolutePath,
-                    sizeBytes = size,
+                    sizeBytes = candidate.sizeBytes,
                     oldSizeBytes = existing?.size ?: 0L,
                     status = status,
                     existingSha = existing?.sha,
                     mode = existing?.mode ?: "100644",
                     defaultChecked = when (status) {
                         UploadStatus.NEW -> true
-                        UploadStatus.MODIFIED -> defaultOverwrite
+                        UploadStatus.MODIFIED -> options.defaultOverwrite
                         else -> false
                     },
                 )
@@ -106,19 +92,22 @@ internal object ImportPlanBuilder {
         }
         require(entries.isNotEmpty()) { "没有可导入的文件" }
 
-        UploadPlanner.appendMissingEntries(entries, planned, snapshot, defaultMissing)
+        UploadPlanner.appendMissingEntries(entries, planned, snapshot, options.defaultMissing)
 
+        val coveragePercent =
+            if (snapshot.fileCount == 0) 100 else matchedRepo * 100 / snapshot.fileCount
+        val matchPercent = choice.score
         val tooLargeCount = entries.count { it.status == UploadStatus.TOO_LARGE }
         val mirrorAvailable = snapshot.fileCount > 0 &&
             !snapshot.truncated &&
-            coveragePercent >= mirrorThreshold &&
+            coveragePercent >= options.mirrorThreshold &&
             tooLargeCount == 0
         val blockReason = when {
             snapshot.fileCount == 0 -> "仓库为空，无需镜像"
             snapshot.truncated -> "仓库文件过多，无法安全统计全部文件"
             tooLargeCount > 0 -> "存在 $tooLargeCount 个超限文件，镜像会删除它们，已禁用"
-            coveragePercent < mirrorThreshold ->
-                "内容只覆盖仓库 $coveragePercent% 的文件，低于阈值 $mirrorThreshold%"
+            coveragePercent < options.mirrorThreshold ->
+                "内容只覆盖仓库 $coveragePercent% 的文件，低于阈值 ${options.mirrorThreshold}%"
             else -> null
         }
 
@@ -144,4 +133,16 @@ internal object ImportPlanBuilder {
             source = source,
         )
     }
+
+    /** 超限项只用于展示与提示，不参与上传 */
+    private fun tooLargeEntry(repoPath: String, size: Long, existing: RepoFileInfo?) = UploadEntry(
+        repoPath = repoPath,
+        localPath = "",
+        sizeBytes = size,
+        oldSizeBytes = existing?.size ?: 0L,
+        status = UploadStatus.TOO_LARGE,
+        existingSha = existing?.sha,
+        mode = existing?.mode ?: "100644",
+        defaultChecked = false,
+    )
 }
