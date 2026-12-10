@@ -1,5 +1,9 @@
 package com.gitmob.android.feature.upload
 
+import android.content.Context
+import android.os.Environment
+import java.io.File
+
 /**
  * GitMob 上传增强：数据模型
  *
@@ -11,17 +15,23 @@ package com.gitmob.android.feature.upload
 /**
  * 本次导入的来源。
  *
- * zip 只是把文件夹打了包，所以两者共用同一套差异比对
- * （结构识别 / 覆盖 / 缺失删除 / 镜像），只有「文件从哪读」不同。
+ * 三个入口共用同一套差异比对（新增 / 覆盖 / 未变化 / 超限判定），
+ * 区别只有两点：
+ * - 「文件从哪读」：zip 解压、文件夹遍历、多选文件直读；
+ * - 是否为「整份内容快照」：zip / 文件夹代表一份完整内容，才做结构识别、
+ *   缺失对比与镜像清空；多选文件只是往当前目录补几个文件，不涉及删除。
  */
 enum class ImportSource(
-    /** 「导入 zip」「导入文件夹」 */
+    /** 「导入 zip」「导入文件夹」「上传文件」 */
     val importPhrase: String,
     /** 「与 zip 完全一致」「与文件夹完全一致」 */
     val sameAsPhrase: String,
+    /** 是否代表整份内容快照（决定是否补缺失项、是否开放镜像） */
+    val isSnapshot: Boolean,
 ) {
-    ZIP("导入 zip", "与 zip 完全一致"),
-    FOLDER("导入文件夹", "与文件夹完全一致"),
+    ZIP("导入 zip", "与 zip 完全一致", true),
+    FOLDER("导入文件夹", "与文件夹完全一致", true),
+    FILES("上传文件", "与仓库完全一致", false),
 }
 
 /** 单个文件在本次上传计划中的状态 */
@@ -72,6 +82,8 @@ data class ImportMeta(
     val wrapper: String? = null,
     /** zip 与仓库的路径命中率（0-100） */
     val matchPercent: Int = 0,
+    /** 其中与仓库已有文件重合的条数（多选文件入口用于显示「N 个仓库已有」） */
+    val matchedCount: Int = 0,
     /** zip 覆盖了仓库多少比例的文件（0-100），用于镜像阈值 */
     val coveragePercent: Int = 0,
     /** 命中率过低，提示用户核对路径 */
@@ -99,13 +111,7 @@ data class UploadPlan(
     val extractionDir: String? = null,
     /** 导入来源：zip / 文件夹 */
     val source: ImportSource,
-) {
-    val newCount: Int get() = entries.count { it.status == UploadStatus.NEW }
-    val modifiedCount: Int get() = entries.count { it.status == UploadStatus.MODIFIED }
-    val unchangedCount: Int get() = entries.count { it.status == UploadStatus.UNCHANGED }
-    val missingCount: Int get() = entries.count { it.status == UploadStatus.MISSING }
-    val tooLargeCount: Int get() = entries.count { it.status == UploadStatus.TOO_LARGE }
-}
+)
 
 /**
  * 一次导入要用到的设置快照。
@@ -138,4 +144,79 @@ object UploadLimits {
 
     /** 仓库树条目上限（GitHub trees API 约 10 万条 / 7MB 响应） */
     const val TREE_WARN_SIZE = 90_000
+}
+
+// ─── 上传设置 ────────────────────────────────────────────────
+
+/**
+ * 上传设置（SharedPreferences）。
+ *
+ * 可调项：
+ * - 默认覆盖同名文件（zip 导入时，重名文件是否默认勾选）
+ * - 默认勾选缺失文件（zip 导入时，仓库多出来的文件是否默认勾选为删除）
+ * - 镜像覆盖率阈值（zip 覆盖仓库文件低于该比例时禁用镜像，防止误删）
+ * - 文件选择器默认打开的目录
+ */
+object UploadSettings {
+
+    private const val PREFS = "gitmob_upload_settings"
+    private const val KEY_OVERWRITE = "default_overwrite"
+    private const val KEY_MISSING = "default_missing"
+    private const val KEY_THRESHOLD = "mirror_threshold"
+    private const val KEY_PICKER_DIR = "picker_start_dir"
+
+    const val DEFAULT_THRESHOLD = 80
+    const val MIN_THRESHOLD = 50
+    const val MAX_THRESHOLD = 100
+
+    fun defaultOverwrite(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_OVERWRITE, true)
+
+    fun setDefaultOverwrite(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OVERWRITE, value).apply()
+    }
+
+    /** 缺失文件默认是否勾选（勾选 = 从仓库删除），默认关闭，避免误删 */
+    fun defaultMissing(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MISSING, false)
+
+    fun setDefaultMissing(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MISSING, value).apply()
+    }
+
+    fun mirrorThreshold(context: Context): Int =
+        prefs(context).getInt(KEY_THRESHOLD, DEFAULT_THRESHOLD).coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
+
+    /** 三个导入相关设置的快照，供 zip / 文件夹导入一次性取用 */
+    fun options(context: Context) = UploadOptions(
+        defaultOverwrite = defaultOverwrite(context),
+        defaultMissing = defaultMissing(context),
+        mirrorThreshold = mirrorThreshold(context),
+    )
+
+    fun setMirrorThreshold(context: Context, value: Int) {
+        prefs(context).edit()
+            .putInt(KEY_THRESHOLD, value.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD))
+            .apply()
+    }
+
+    /** 用户自定义的文件选择器起始目录；未设置或目录已不存在时回退到内部存储根目录 */
+    fun pickerStartDir(context: Context): String {
+        val saved = prefs(context).getString(KEY_PICKER_DIR, "").orEmpty()
+        if (saved.isNotBlank()) {
+            val dir = File(saved)
+            if (dir.isDirectory) return saved
+        }
+        return Environment.getExternalStorageDirectory().absolutePath
+    }
+
+    fun setPickerStartDir(context: Context, path: String) {
+        prefs(context).edit().putString(KEY_PICKER_DIR, path).apply()
+    }
+
+    fun hasCustomPickerDir(context: Context): Boolean =
+        prefs(context).getString(KEY_PICKER_DIR, "").orEmpty().isNotBlank()
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

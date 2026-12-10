@@ -27,6 +27,9 @@ private fun org.json.JSONObject.optNullableString(key: String): String? =
 
 object GraphQLClient {
 
+    /** 去 HTML 标签（emojiHTML → 纯字符），编译一次复用 */
+    private val HTML_TAG_RE = Regex("<[^>]*>")
+
     private const val TAG = "GraphQL"
     private const val ENDPOINT = "https://api.github.com/graphql"
 
@@ -514,7 +517,7 @@ object GraphQLClient {
                     com.gitmob.android.api.GHDiscussionCategory(
                         id = n.optString("id"),
                         name = n.optString("name"),
-                        emoji = n.optString("emojiHTML").replace(Regex("<[^>]*>"), "").trim().ifBlank { "💬" },
+                        emoji = n.optString("emojiHTML").replace(HTML_TAG_RE, "").trim().ifBlank { "💬" },
                         description = n.optNullableString("description"),
                     )
                 }
@@ -596,7 +599,7 @@ object GraphQLClient {
                         authorObj.optString("login"), authorObj.optString("avatarUrl")) else null,
                     category  = if (catObj != null) com.gitmob.android.api.GHDiscussionCategory(
                         id = catObj.optString("id"), name = catObj.optString("name"),
-                        emoji = catObj.optString("emojiHTML").replace(Regex("<[^>]*>"), "").trim().ifBlank { "💬" },
+                        emoji = catObj.optString("emojiHTML").replace(HTML_TAG_RE, "").trim().ifBlank { "💬" },
                         description = catObj.optNullableString("description"),
                         isAnswerable = catObj.optBoolean("isAnswerable", false),
                     ) else null,
@@ -693,7 +696,7 @@ object GraphQLClient {
                     authorObj.optString("login"), authorObj.optString("avatarUrl")) else null,
                 category  = if (catObj != null) com.gitmob.android.api.GHDiscussionCategory(
                     id = catObj.optString("id"), name = catObj.optString("name"),
-                    emoji = catObj.optString("emojiHTML").replace(Regex("<[^>]*>"), "").trim().ifBlank { "💬" },
+                    emoji = catObj.optString("emojiHTML").replace(HTML_TAG_RE, "").trim().ifBlank { "💬" },
                     description = catObj.optNullableString("description"),
                     isAnswerable = catObj.optBoolean("isAnswerable", false),
                 ) else null,
@@ -1707,246 +1710,89 @@ object GraphQLClient {
     }
 
     // ── 编辑历史查询 ─────────────────────────────────────────────────────────
+    // 六个入口的查询体完全一致，只有「从响应里取哪个节点」不同：
+    // 统一用 repoEditQuery/nodeEditQuery 构造查询，fetchEdits 负责发送与解析。
 
-    /**
-     * 获取 Issue 主体的编辑历史
-     */
+    private const val EDIT_FIELDS =
+        "id createdAt diff editor { login avatarUrl } deletedBy { login avatarUrl }"
+
+    /** repository(owner, name) 下按编号取 issue / pullRequest / discussion 的编辑历史 */
+    private fun repoEditQuery(owner: String, repo: String, field: String, number: Int, first: Int) =
+        """query { repository(owner: "$owner", name: "$repo") { $field(number: $number) { """ +
+            """userContentEdits(first: $first) { nodes { $EDIT_FIELDS } } } } }"""
+
+    /** node(id) 形式：节点可能是 IssueComment / PullRequestReviewComment / DiscussionComment */
+    private fun nodeEditQuery(nodeId: String, typeNames: List<String>, first: Int) = buildString {
+        append("""query { node(id: "$nodeId") {""")
+        typeNames.forEach { append(" ... on $it { userContentEdits(first: $first) { nodes { $EDIT_FIELDS } } }") }
+        append(" } }")
+    }
+
+    /** 发送查询并解析 userContentEdits 节点；editsOf 负责从 data 中定位 userContentEdits 对象 */
+    private suspend fun fetchEdits(
+        token: String,
+        query: String,
+        logName: String,
+        editsOf: (JSONObject) -> JSONObject?,
+    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
+        try {
+            val json = post(token, JSONObject().put("query", query).toString())
+                ?: return@withContext emptyList()
+            val nodes = editsOf(json)?.optJSONArray("nodes") ?: return@withContext emptyList()
+            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
+        } catch (e: Exception) {
+            LogManager.w(TAG, "$logName: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /** 获取 Issue 主体的编辑历史 */
     suspend fun getIssueBodyEditHistory(
-        token: String,
-        owner: String,
-        repo: String,
-        number: Int,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            val query = """
-                query {
-                    repository(owner: "$owner", name: "$repo") {
-                        issue(number: $number) {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            val nodes = json.optJSONObject("data")?.optJSONObject("repository")
-                ?.optJSONObject("issue")?.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getIssueBodyEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, owner: String, repo: String, number: Int, first: Int = 20,
+    ) = fetchEdits(token, repoEditQuery(owner, repo, "issue", number, first), "getIssueBodyEditHistory") {
+        it.optJSONObject("data")?.optJSONObject("repository")
+            ?.optJSONObject("issue")?.optJSONObject("userContentEdits")
     }
 
-    /**
-     * 获取 Issue 评论的编辑历史
-     */
+    /** 获取 Issue 评论的编辑历史 */
     suspend fun getIssueCommentEditHistory(
-        token: String,
-        commentId: String,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            val query = """
-                query {
-                    node(id: "$commentId") {
-                        ... on IssueComment {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            val nodes = json.optJSONObject("data")?.optJSONObject("node")
-                ?.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getIssueCommentEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, commentId: String, first: Int = 20,
+    ) = fetchEdits(token, nodeEditQuery(commentId, listOf("IssueComment"), first), "getIssueCommentEditHistory") {
+        it.optJSONObject("data")?.optJSONObject("node")?.optJSONObject("userContentEdits")
     }
 
-    /**
-     * 获取 PR 主体的编辑历史
-     */
+    /** 获取 PR 主体的编辑历史 */
     suspend fun getPRBodyEditHistory(
-        token: String,
-        owner: String,
-        repo: String,
-        number: Int,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            val query = """
-                query {
-                    repository(owner: "$owner", name: "$repo") {
-                        pullRequest(number: $number) {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            val nodes = json.optJSONObject("data")?.optJSONObject("repository")
-                ?.optJSONObject("pullRequest")?.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getPRBodyEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, owner: String, repo: String, number: Int, first: Int = 20,
+    ) = fetchEdits(token, repoEditQuery(owner, repo, "pullRequest", number, first), "getPRBodyEditHistory") {
+        it.optJSONObject("data")?.optJSONObject("repository")
+            ?.optJSONObject("pullRequest")?.optJSONObject("userContentEdits")
     }
 
-    /**
-     * 获取 PR 评论的编辑历史
-     */
+    /** 获取 PR 评论的编辑历史（可能是普通评论或 review 评论） */
     suspend fun getPRCommentEditHistory(
-        token: String,
-        commentId: String,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            val query = """
-                query {
-                    node(id: "$commentId") {
-                        ... on IssueComment {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                        ... on PullRequestReviewComment {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            val nodeObj = json.optJSONObject("data")?.optJSONObject("node") ?: return@withContext emptyList()
-            val nodes = nodeObj.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getPRCommentEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, commentId: String, first: Int = 20,
+    ) = fetchEdits(
+        token,
+        nodeEditQuery(commentId, listOf("IssueComment", "PullRequestReviewComment"), first),
+        "getPRCommentEditHistory",
+    ) {
+        it.optJSONObject("data")?.optJSONObject("node")?.optJSONObject("userContentEdits")
     }
 
-    /**
-     * 获取 Discussion 主体的编辑历史
-     */
+    /** 获取 Discussion 主体的编辑历史 */
     suspend fun getDiscussionBodyEditHistory(
-        token: String,
-        owner: String,
-        repo: String,
-        number: Int,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            val query = """
-                query {
-                    repository(owner: "$owner", name: "$repo") {
-                        discussion(number: $number) {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            val nodes = json.optJSONObject("data")?.optJSONObject("repository")
-                ?.optJSONObject("discussion")?.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getDiscussionBodyEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, owner: String, repo: String, number: Int, first: Int = 20,
+    ) = fetchEdits(token, repoEditQuery(owner, repo, "discussion", number, first), "getDiscussionBodyEditHistory") {
+        it.optJSONObject("data")?.optJSONObject("repository")
+            ?.optJSONObject("discussion")?.optJSONObject("userContentEdits")
     }
 
-    /**
-     * 获取 Discussion 评论的编辑历史
-     */
+    /** 获取 Discussion 评论的编辑历史 */
     suspend fun getDiscussionCommentEditHistory(
-        token: String,
-        commentId: String,
-        first: Int = 20
-    ): List<GHUserContentEdit> = withContext(Dispatchers.IO) {
-        try {
-            LogManager.d(TAG, "getDiscussionCommentEditHistory: commentId = $commentId")
-            val query = """
-                query {
-                    node(id: "$commentId") {
-                        ... on DiscussionComment {
-                            userContentEdits(first: $first) {
-                                nodes {
-                                    id
-                                    createdAt
-                                    diff
-                                    editor { login avatarUrl }
-                                    deletedBy { login avatarUrl }
-                                }
-                            }
-                        }
-                    }
-                }
-            """.trimIndent()
-            val json = post(token, JSONObject().put("query", query).toString()) ?: return@withContext emptyList()
-            LogManager.d(TAG, "getDiscussionCommentEditHistory response: $json")
-            val nodes = json.optJSONObject("data")?.optJSONObject("node")
-                ?.optJSONObject("userContentEdits")
-                ?.optJSONArray("nodes") ?: return@withContext emptyList()
-            (0 until nodes.length()).map { parseUserContentEdit(nodes.getJSONObject(it)) }
-        } catch (e: Exception) {
-            LogManager.w(TAG, "getDiscussionCommentEditHistory: ${e.message}")
-            emptyList()
-        }
+        token: String, commentId: String, first: Int = 20,
+    ) = fetchEdits(token, nodeEditQuery(commentId, listOf("DiscussionComment"), first), "getDiscussionCommentEditHistory") {
+        it.optJSONObject("data")?.optJSONObject("node")?.optJSONObject("userContentEdits")
     }
 
     /**

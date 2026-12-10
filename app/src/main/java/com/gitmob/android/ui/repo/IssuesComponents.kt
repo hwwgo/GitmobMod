@@ -2,6 +2,7 @@
 
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.ui.common.FilterButton
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
@@ -41,7 +40,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.ChevronRight
@@ -273,55 +271,6 @@ fun IssueFilterToolbar(
     }
 }
 
-/**
- * 筛选按钮组件
- */
-@Composable
-fun FilterButton(
-    text: String,
-    isActive: Boolean,
-    c: GmColors,
-    count: Int = 0,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        color = if (isActive) Coral.copy(alpha = 0.15f) else c.bgItem,
-        shape = RoundedCornerShape(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text,
-                fontSize = 13.sp,
-                color = if (isActive) Coral else c.textPrimary
-            )
-            if (count > 0) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .background(
-                            color = Coral,
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        count.toString(),
-                        fontSize = 10.sp,
-                        color = Color.White,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * Issue筛选底部弹窗
@@ -693,10 +642,7 @@ fun CreateIssueDialog(
                     value = title, onValueChange = { title = it },
                     label = { Text("标题${if (tmpl != null) " *" else ""}") },
                     modifier = Modifier.fillMaxWidth(), maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = c.bgDeep, unfocusedContainerColor = c.bgDeep,
-                        focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                    ),
+                    colors = gmFieldColors(container = c.bgDeep),
                 )
 
                 // YAML Forms 字段 或 Markdown 正文
@@ -710,10 +656,7 @@ fun CreateIssueDialog(
                         label = { Text("正文") },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                         minLines = 4,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = c.bgDeep, unfocusedContainerColor = c.bgDeep,
-                            focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                        ),
+                        colors = gmFieldColors(container = c.bgDeep),
                     )
                 }
 
@@ -772,10 +715,7 @@ fun IssueFieldItem(
                     minLines = 1,
                     maxLines = 5,
                     placeholder = { Text(field.placeholder, color = c.textTertiary, fontSize = 13.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = c.bgDeep, unfocusedContainerColor = c.bgDeep,
-                        focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                    ),
+                    colors = gmFieldColors(container = c.bgDeep),
                 )
             }
             is IssueField.TextareaField -> {
@@ -791,10 +731,7 @@ fun IssueFieldItem(
                     value = v, onValueChange = { fieldValues[field.id] = it },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp), minLines = 3,
                     placeholder = { Text(field.placeholder, color = c.textTertiary, fontSize = 13.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = c.bgDeep, unfocusedContainerColor = c.bgDeep,
-                        focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                    ),
+                    colors = gmFieldColors(container = c.bgDeep),
                 )
             }
             is IssueField.DropdownField -> {

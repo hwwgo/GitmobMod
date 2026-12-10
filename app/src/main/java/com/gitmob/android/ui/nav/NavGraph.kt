@@ -49,6 +49,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import com.gitmob.android.ui.repo.EditFileScreen
 import com.gitmob.android.ui.repo.EditFileMode
 import com.gitmob.android.ui.repo.CommitMessageDialog
@@ -122,6 +124,10 @@ private sealed class AppInitState {
     data class Ready(val token: String) : AppInitState()
 }
  
+/** 提交时间格式，文件级复用：原先在组合函数内每次创建 DateTimeFormatter */
+private val COMMIT_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val COMMIT_TIME_FULL_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
 @Composable
 fun AppNavGraph(
     tokenStorage: TokenStorage,
@@ -1346,7 +1352,7 @@ fun FileViewerScreen(
                         contentPadding = PaddingValues(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(historyCommits) { commit ->
+                        items(historyCommits, key = { it.sha }) { commit ->
                             Column(
                                 modifier = Modifier.fillMaxWidth().background(c.bgCard, RoundedCornerShape(12.dp))
                                     .clickable {
@@ -1376,8 +1382,8 @@ fun FileViewerScreen(
                                             modifier = Modifier.background(CoralDim, RoundedCornerShape(4.dp))
                                                 .padding(horizontal = 5.dp, vertical = 1.dp))
                                     Text(
-                                        try { java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                                            .format(java.time.OffsetDateTime.parse(commit.commit.author.date))
+                                        try {
+                                            COMMIT_TIME_FMT.format(OffsetDateTime.parse(commit.commit.author.date))
                                         } catch (_: Exception) { commit.commit.author.date },
                                         fontSize = 11.sp, color = c.textTertiary
                                     )
@@ -1444,8 +1450,8 @@ fun FileViewerScreen(
                     Column {
                         Text(commit.commit.author.name, fontSize = 13.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
                         Text(
-                            try { java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-                                .format(java.time.OffsetDateTime.parse(commit.commit.author.date))
+                            try {
+                                COMMIT_TIME_FULL_FMT.format(OffsetDateTime.parse(commit.commit.author.date))
                             } catch (_: Exception) { commit.commit.author.date },
                             fontSize = 11.sp, color = c.textTertiary
                         )

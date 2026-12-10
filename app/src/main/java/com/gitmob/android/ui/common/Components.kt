@@ -9,11 +9,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,6 +140,33 @@ fun GmDivider() {
 }
 
 /**
+ * OutlinedTextField 的统一配色。
+ *
+ * 全项目 50+ 处输入框原先各自手写 4~10 个 `OutlinedTextFieldDefaults.colors(...)` 参数，
+ * 实际只有四个维度不同：强调色、容器底色、文字色、是否启用浮动标签。
+ * 统一到这里后，调用处只需 `colors = gmFieldColors()`，改主题只改一处。
+ */
+@Composable
+fun gmFieldColors(
+    accent: Color = Coral,
+    container: Color = LocalGmColors.current.bgItem,
+    text: Color = LocalGmColors.current.textPrimary,
+    withLabel: Boolean = false,
+): TextFieldColors {
+    val c = LocalGmColors.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        unfocusedBorderColor = c.border,
+        focusedTextColor = text,
+        unfocusedTextColor = text,
+        focusedContainerColor = container,
+        unfocusedContainerColor = container,
+        focusedLabelColor = if (withLabel) accent else Color.Unspecified,
+        unfocusedLabelColor = if (withLabel) c.textTertiary else Color.Unspecified,
+    )
+}
+
+/**
  * 可折叠文本组件
  * 超过指定行数时自动折叠，点击切换展开/折叠
  */
@@ -174,5 +203,61 @@ fun CollapsibleText(
                 }
             }
         )
+    }
+}
+
+/**
+ * 筛选按钮：仓库列表 / Issue / PR / Discussion 共用。
+ *
+ * 原先 ui/repos 与 ui/repo 各有一份几乎逐字相同的实现（差别只是箭头），
+ * 合并成一份，用 [showArrow] 保留各自的视觉。
+ */
+@Composable
+fun FilterButton(
+    text: String,
+    isActive: Boolean,
+    c: GmColors,
+    count: Int = 0,
+    showArrow: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        color = if (isActive) Coral.copy(alpha = 0.15f) else c.bgItem,
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text,
+                fontSize = 13.sp,
+                color = if (isActive) Coral else c.textPrimary,
+            )
+            if (showArrow) {
+                Icon(
+                    Icons.Default.ExpandMore,
+                    null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (isActive) Coral else c.textTertiary,
+                )
+            }
+            if (count > 0) {
+                Box(
+                    modifier = Modifier.size(16.dp).background(Coral, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        count.toString(),
+                        fontSize = 10.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 }

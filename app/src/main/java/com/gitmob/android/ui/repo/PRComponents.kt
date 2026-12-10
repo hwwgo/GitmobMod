@@ -2,6 +2,7 @@
 
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.ui.common.FilterButton
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +43,6 @@ import com.gitmob.android.ui.theme.*
 import com.gitmob.android.util.EmojiManager
 import com.gitmob.android.util.LogManager
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 
 // ─── 颜色常量 ─────────────────────────────────────────────────────────────────
 private val PurpleColor = Color(0xFF8957E5)
@@ -173,10 +173,10 @@ private fun PRFilterToolbar(
             ) {
                 // 状态筛选按钮（下拉菜单）
                 Box {
-                    com.gitmob.android.ui.repos.FilterButton(
+                    FilterButton(
                         text = state.prFilterState.status.displayName,
                         isActive = state.prFilterState.status != PRStatusFilter.OPEN,
-                        c = c, onClick = { showStatusMenu = true },
+                        c = c, showArrow = true, onClick = { showStatusMenu = true },
                     )
                     DropdownMenu(expanded = showStatusMenu,
                         onDismissRequest = { showStatusMenu = false },
@@ -201,31 +201,31 @@ private fun PRFilterToolbar(
                 }
 
                 // 排序按钮
-                com.gitmob.android.ui.repos.FilterButton(
+                FilterButton(
                     text = state.prFilterState.sortBy.displayName,
                     isActive = state.prFilterState.sortBy != PRSortBy.CREATED_DESC,
-                    c = c, onClick = { showSortSheet = true },
+                    c = c, showArrow = true, onClick = { showSortSheet = true },
                 )
 
                 // 标签筛选
-                com.gitmob.android.ui.repos.FilterButton(
+                FilterButton(
                     text = "标签",
                     isActive = state.prFilterState.labelFilter != null,
-                    c = c, onClick = { showLabelSheet = true },
+                    c = c, showArrow = true, onClick = { showLabelSheet = true },
                 )
 
                 // 作者筛选
-                com.gitmob.android.ui.repos.FilterButton(
+                FilterButton(
                     text = "作者",
                     isActive = state.prFilterState.authorFilter != null,
-                    c = c, onClick = { showAuthorSheet = true },
+                    c = c, showArrow = true, onClick = { showAuthorSheet = true },
                 )
 
                 // 审查者筛选
-                com.gitmob.android.ui.repos.FilterButton(
+                FilterButton(
                     text = "审查",
                     isActive = state.prFilterState.reviewerFilter != null,
-                    c = c, onClick = { showReviewSheet = true },
+                    c = c, showArrow = true, onClick = { showReviewSheet = true },
                 )
             }
 
@@ -449,16 +449,7 @@ private fun CreatePRDialog(
 }
 
 @Composable
-private fun prTextFieldColors(c: GmColors) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor   = Coral,
-    unfocusedBorderColor = c.border,
-    focusedTextColor     = c.textPrimary,
-    unfocusedTextColor   = c.textPrimary,
-    focusedContainerColor   = c.bgItem,
-    unfocusedContainerColor = c.bgItem,
-    focusedLabelColor    = Coral,
-    unfocusedLabelColor  = c.textTertiary,
-)
+private fun prTextFieldColors(c: GmColors) = gmFieldColors(withLabel = true)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PR 列表卡片
@@ -2338,12 +2329,7 @@ private fun CommentInputDialog(
                 label = { Text("评论内容") },
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 minLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2542,69 +2528,3 @@ private fun EditHistoryItem(
     }
 }
 
-/**
- * 编辑历史内容
- */
-@Composable
-private fun EditHistoryContent(
-    title: String,
-    createdAt: String,
-    updatedAt: String?,
-    c: GmColors,
-) {
-    val createdDate = try { OffsetDateTime.parse(createdAt) } catch (_: Exception) { null }
-    val updatedDate = updatedAt?.let { try { OffsetDateTime.parse(it) } catch (_: Exception) { null } }
-    val formatter = remember { DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm") }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            title,
-            fontSize = 14.sp,
-            color = c.textPrimary,
-            fontWeight = FontWeight.Medium
-        )
-        
-        if (updatedDate != null && createdDate != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "当前版本",
-                fontSize = 13.sp,
-                color = c.textSecondary,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                "最后编辑于 ${updatedDate.format(formatter)}",
-                fontSize = 12.sp,
-                color = c.textTertiary
-            )
-            Spacer(Modifier.height(8.dp))
-            GmDivider()
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "初始版本",
-                fontSize = 13.sp,
-                color = c.textSecondary,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                "创建于 ${createdDate.format(formatter)}",
-                fontSize = 12.sp,
-                color = c.textTertiary
-            )
-        } else {
-            Text(
-                "无法解析时间",
-                fontSize = 12.sp,
-                color = c.textTertiary
-            )
-        }
-        
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "GitHub API 不支持获取完整的编辑历史记录。\n目前只能显示创建时间和最后修改时间。",
-            fontSize = 12.sp,
-            color = c.textTertiary,
-            lineHeight = 18.sp
-        )
-    }
-}

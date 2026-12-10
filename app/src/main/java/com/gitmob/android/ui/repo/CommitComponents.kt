@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -448,16 +447,7 @@ fun CreateFileDialog(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("文件名 (支持路径)") },
                 placeholder = { Text("README.md 或 docs/file.txt", color = c.textTertiary) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                    focusedTextColor = c.textPrimary,
-                    unfocusedTextColor = c.textPrimary,
-                    focusedContainerColor = c.bgItem,
-                    unfocusedContainerColor = c.bgItem,
-                    focusedLabelColor = Coral,
-                    unfocusedLabelColor = c.textTertiary,
-                ),
+                colors = gmFieldColors(withLabel = true),
             )
 
             // ── 文件内容（weight(1f) 填满剩余空间）──
@@ -469,16 +459,7 @@ fun CreateFileDialog(
                     .weight(1f),          // 撑满标题和按钮之间的全部空间
                 label = { Text("文件内容") },
                 placeholder = { Text("输入文件内容...", color = c.textTertiary) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                    focusedTextColor = c.textPrimary,
-                    unfocusedTextColor = c.textPrimary,
-                    focusedContainerColor = c.bgItem,
-                    unfocusedContainerColor = c.bgItem,
-                    focusedLabelColor = Coral,
-                    unfocusedLabelColor = c.textTertiary,
-                ),
+                colors = gmFieldColors(withLabel = true),
             )
 
             // ── 底部按钮（固定在底部）──
@@ -534,16 +515,7 @@ fun CommitMessageDialog(
                 singleLine = false,
                 minLines = 2,
                 maxLines = 5,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                    focusedTextColor = c.textPrimary,
-                    unfocusedTextColor = c.textPrimary,
-                    focusedContainerColor = c.bgItem,
-                    unfocusedContainerColor = c.bgItem,
-                    focusedLabelColor = Coral,
-                    unfocusedLabelColor = c.textTertiary,
-                ),
+                colors = gmFieldColors(withLabel = true),
             )
         },
         confirmButton = {
@@ -690,14 +662,7 @@ fun RevertConfirmDialog(
                         singleLine    = true,
                         modifier      = Modifier.fillMaxWidth(),
                         shape         = RoundedCornerShape(10.dp),
-                        colors        = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor      = BlueColor,
-                            unfocusedBorderColor    = c.border,
-                            focusedTextColor        = c.textPrimary,
-                            unfocusedTextColor      = c.textPrimary,
-                            focusedContainerColor   = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                        ),
+                        colors        = gmFieldColors(accent = BlueColor),
                     )
                 }
             }

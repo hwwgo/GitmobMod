@@ -778,13 +778,18 @@ private fun DeleteRepoDialog(
     )
 }
 
+/** 仓库名允许的字符，文件级复用（原先每次重组都新建 Regex） */
+private val REPO_NAME_RE = Regex("[a-zA-Z0-9._-]+")
+
 @Composable
 private fun RenameRepoDialog(
     currentName: String, owner: String,
     onConfirm: (String) -> Unit, onDismiss: () -> Unit, c: GmColors,
 ) {
     var name by remember { mutableStateOf(currentName) }
-    val isValid = name.isNotBlank() && name != currentName && name.matches(Regex("[a-zA-Z0-9._-]+"))
+    val patternOk = REPO_NAME_RE.matches(name)
+    val nameInvalid = name.isNotBlank() && !patternOk
+    val isValid = name.isNotBlank() && name != currentName && patternOk
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -799,15 +804,11 @@ private fun RenameRepoDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     label = { Text("新名称") },
                     supportingText = {
-                        if (name.isNotBlank() && !name.matches(Regex("[a-zA-Z0-9._-]+")))
+                        if (nameInvalid)
                             Text("只允许字母、数字、点、连字符和下划线", color = RedColor, fontSize = 11.sp)
                     },
-                    isError = name.isNotBlank() && !name.matches(Regex("[a-zA-Z0-9._-]+")),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                    ),
+                    isError = nameInvalid,
+                    colors = gmFieldColors(),
                 )
             }
         },
@@ -871,17 +872,8 @@ private fun GmTextField(
         label = { Text(label, fontSize = 12.sp) },
         singleLine = maxLines == 1, maxLines = maxLines,
         modifier = Modifier.fillMaxWidth(),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-            focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-            focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-            focusedLabelColor = Coral, unfocusedLabelColor = c.textTertiary,
-        ),
+        colors = gmFieldColors(withLabel = true),
     )
 }
 
 /** 为 GitHub avatars URL 追加 s=40 缩略图参数 */
-private fun thumbUrl(url: String?): String? {
-    if (url.isNullOrBlank()) return url
-    return if (url.contains("?")) "$url&s=40" else "$url?s=40"
-}

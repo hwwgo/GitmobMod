@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import android.content.Context
+import android.content.Intent
 
 /**
  * 仓库相关界面共用的格式化工具。
@@ -13,14 +15,6 @@ import java.time.format.DateTimeFormatter
 private val shortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 private val longDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm")
 private val BEIJING: ZoneId = ZoneId.of("Asia/Shanghai")
-
-/** 文件大小：29MB / 453KB / 900B */
-internal fun formatSize(bytes: Long): String = when {
-    bytes < 1024L -> "${bytes}B"
-    bytes < 1024L * 1024 -> "${bytes / 1024}KB"
-    bytes < 1024L * 1024 * 1024 -> "${bytes / 1024 / 1024}MB"
-    else -> "${bytes / 1024 / 1024 / 1024}GB"
-}
 
 /** GitHub 时间转北京时间，固定「yyyy-MM-dd HH:mm」；解析失败时原样返回 */
 internal fun repoFormatDate(iso: String): String = try {
@@ -68,3 +62,23 @@ internal fun readmePlainPreview(markdown: String): String = markdown
     .filter { it.isNotEmpty() && !(it.startsWith("<") && it.endsWith(">")) }
     .take(12)
     .joinToString("\n")
+
+// ─── 原 ShareUtils.kt ───────────────────────────────────────
+
+/**
+ * 统一的「纯文本分享」入口。
+ * 原先每个详情页都手写一遍 ACTION_SEND + createChooser，这里收拢成一份。
+ */
+internal fun shareText(
+    context: Context,
+    text: String,
+    subject: String,
+    chooserTitle: String,
+) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+    }
+    context.startActivity(Intent.createChooser(intent, chooserTitle))
+}

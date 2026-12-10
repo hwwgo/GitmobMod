@@ -1,6 +1,8 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.ui.common.FilterButton
+import com.gitmob.android.ui.common.gmFieldColors
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -396,12 +398,7 @@ fun CreateDiscussionDialog(
                 label = { Text("标题 *") },
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
 
             // 分类选择
@@ -436,12 +433,7 @@ fun CreateDiscussionDialog(
                 label = { Text("正文") },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                 minLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
 
             Row(

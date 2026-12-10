@@ -2,15 +2,13 @@
 
 package com.gitmob.android.ui.repos
 
+import com.gitmob.android.ui.common.FilterButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,7 +75,7 @@ fun RepoFilterToolbar(
                     FilterButton(
                         text = state.filterState.typeFilter.displayName,
                         isActive = state.filterState.typeFilter != RepoTypeFilter.ALL,
-                        c = c,
+                        c = c, showArrow = true,
                         onClick = { showTypeDropdown = true }
                     )
                     DropdownMenu(
@@ -112,7 +110,7 @@ fun RepoFilterToolbar(
                 FilterButton(
                     text = state.filterState.sortBy.displayName,
                     isActive = state.filterState.sortBy != RepoSortBy.PUSHED_DESC,
-                    c = c,
+                    c = c, showArrow = true,
                     onClick = { showSortSheet = true }
                 )
 
@@ -120,7 +118,7 @@ fun RepoFilterToolbar(
                     FilterButton(
                         text = state.filterState.languageFilter?.name ?: "语言",
                         isActive = state.filterState.languageFilter != null,
-                        c = c,
+                        c = c, showArrow = true,
                         onClick = { showLanguageSheet = true }
                     )
                 }
@@ -177,61 +175,6 @@ fun RepoFilterToolbar(
     }
 }
 
-/**
- * 筛选按钮组件
- */
-@Composable
-fun FilterButton(
-    text: String,
-    isActive: Boolean,
-    c: GmColors,
-    count: Int = 0,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        color = if (isActive) Coral.copy(alpha = 0.15f) else c.bgItem,
-        shape = RoundedCornerShape(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text,
-                fontSize = 13.sp,
-                color = if (isActive) Coral else c.textPrimary
-            )
-            Icon(
-                Icons.Default.ExpandMore,
-                null,
-                modifier = Modifier.size(16.dp),
-                tint = if (isActive) Coral else c.textTertiary
-            )
-            if (count > 0) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .background(
-                            color = Coral,
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        count.toString(),
-                        fontSize = 10.sp,
-                        color = Color.White,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * 筛选底部弹窗

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.gitmob.android.ui.repo
 
 import android.content.Context
@@ -27,12 +29,18 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.filled.CheckCircle
-
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun RepoRenameDialog(
@@ -70,14 +78,7 @@ fun RepoRenameDialog(
                         }
                     },
                     isError = name.isNotBlank() && !name.matches(pattern),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral,
-                        unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem,
-                        unfocusedContainerColor = c.bgItem,
-                    ),
+                    colors = gmFieldColors(),
                 )
             }
         },
@@ -156,16 +157,7 @@ fun RepoTextField(
         singleLine = maxLines == 1,
         maxLines = maxLines,
         modifier = Modifier.fillMaxWidth(),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Coral,
-            unfocusedBorderColor = c.border,
-            focusedTextColor = c.textPrimary,
-            unfocusedTextColor = c.textPrimary,
-            focusedContainerColor = c.bgItem,
-            unfocusedContainerColor = c.bgItem,
-            focusedLabelColor = Coral,
-            unfocusedLabelColor = c.textTertiary,
-        ),
+        colors = gmFieldColors(withLabel = true),
     )
 }
 
@@ -228,14 +220,7 @@ fun RepoDeleteDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("请输入仓库名以确认删除", color = c.textTertiary) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = RedColor,
-                        unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem,
-                        unfocusedContainerColor = c.bgItem,
-                    ),
+                    colors = gmFieldColors(accent = RedColor),
                 )
             }
         },
@@ -407,11 +392,7 @@ fun RepoTransferDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("输入新的仓库名", color = c.textTertiary) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Coral, unfocusedBorderColor = c.border,
-                                focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                                focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                            ),
+                            colors = gmFieldColors(),
                             trailingIcon = {
                                 when {
                                     checking -> CircularProgressIndicator(color = Coral, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -540,3 +521,209 @@ fun RepoArchiveDialog(
 /**
  * 获取运行时间或状态文本 - 已完成显示时长，未完成显示状态
  */
+
+// ─── 原 UploadComponents.kt ───────────────────────────────────────
+
+// ─── UploadSourceSheet ────────────────────────────────────────────────────────
+/**
+ * 第一步弹窗：选择 文件 / 文件夹 / 仓库 ZIP 包
+ *
+ * 三个入口走同一套导入管线（新增 / 覆盖 / 超限，缺失与镜像仅对整份内容快照）。
+ */
+@Composable
+fun UploadSourceSheet(
+    repoPath: String,
+    c: GmColors,
+    onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
+    onPickZip: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val consumeAllVerticalScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                available.copy(x = 0f)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                available.copy(x = 0f)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = c.bgCard,
+        dragHandle = null,
+        sheetGesturesEnabled = false,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = true,
+            shouldDismissOnClickOutside = true
+        ),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden }
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 20.dp, bottom = 28.dp)
+                .nestedScroll(consumeAllVerticalScroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier.size(38.dp).background(CoralDim, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.Upload, null, tint = Coral, modifier = Modifier.size(19.dp)) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("上传", fontSize = 18.sp, color = c.textPrimary, fontWeight = FontWeight.Bold)
+                    Text("选择上传方式", fontSize = 11.sp, color = c.textTertiary)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, "关闭", tint = c.textSecondary, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            val displayPath = if (repoPath.isEmpty()) "仓库根目录" else repoPath
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.bgItem, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Folder, null, tint = Yellow, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "目标：$displayPath",
+                    fontSize = 11.sp, color = c.textSecondary,
+                    fontFamily = FontFamily.Monospace, maxLines = 1,
+                )
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            UploadOptionRow(Icons.AutoMirrored.Filled.InsertDriveFile, Coral, "选择文件", "多选文件，新增/覆盖与文件夹一致", c, onPickFiles)
+            UploadOptionRow(Icons.Default.Folder, Yellow, "选择文件夹", "保留目录结构，与 ZIP 走同一套差异检查", c, onPickFolder)
+            UploadOptionRow(Icons.Default.Archive, Green, "上传仓库 ZIP 包", "自动识别目录结构，差异导入 / 覆盖", c, onPickZip)
+
+            Text(
+                "三个入口使用同一套判定：同名文件显示为「覆盖」并可勾选；整份内容导入时还可删除缺失文件、镜像清空。",
+                fontSize = 10.sp, color = c.textTertiary, lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UploadOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    desc: String,
+    c: GmColors,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.bgItem, RoundedCornerShape(12.dp))
+            .border(1.dp, c.border.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text(desc, fontSize = 11.sp, color = c.textTertiary)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
+    }
+}
+
+// ─── UploadProgressDialog ─────────────────────────────────────────────────────
+/**
+ * 上传进度弹窗（不可被用户手动关闭，等待完成/失败）
+ */
+@Composable
+fun UploadProgressDialog(
+    phase: UploadPhase,
+    blobProgress: Int,
+    blobTotal: Int,
+    currentFile: String,
+    errorMsg: String?,
+    c: GmColors,
+    onDone: () -> Unit,     // 成功后点"完成"
+    onRetry: () -> Unit,    // 失败后点"重试"（关闭弹窗，让用户重新触发）
+) {
+    Dialog(
+        onDismissRequest = {},   // 禁止点外部关闭
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(c.bgCard, RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            when (phase) {
+                UploadPhase.DONE -> {
+                    Icon(Icons.Default.CheckCircle, null, tint = Green, modifier = Modifier.size(48.dp))
+                    Text("上传成功", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (blobTotal > 0) "共提交 $blobTotal 个文件" else "仓库文件已更新",
+                        fontSize = 13.sp, color = c.textSecondary,
+                    )
+                    Button(
+                        onClick = onDone,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Coral),
+                    ) { Text("完成") }
+                }
+                UploadPhase.ERROR -> {
+                    Icon(Icons.Default.ErrorOutline, null, tint = Color(0xFFD32F2F), modifier = Modifier.size(48.dp))
+                    Text("上传失败", fontSize = 16.sp, color = c.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(errorMsg ?: "未知错误", fontSize = 12.sp, color = c.textSecondary)
+                    Button(
+                        onClick = onRetry,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
+                    ) { Text("关闭") }
+                }
+                else -> {
+                    CircularProgressIndicator(color = Coral, modifier = Modifier.size(48.dp), strokeWidth = 3.dp)
+                    val phaseText = when (phase) {
+                        UploadPhase.BLOBS  -> if (blobTotal > 0) "正在上传文件 ($blobProgress/$blobTotal)" else "正在准备..."
+                        UploadPhase.TREE   -> "正在构建目录树..."
+                        UploadPhase.COMMIT -> "正在创建 commit..."
+                        UploadPhase.REF    -> "正在更新分支..."
+                        else               -> "处理中..."
+                    }
+                    Text(phaseText, fontSize = 14.sp, color = c.textPrimary, fontWeight = FontWeight.Medium)
+                    if (phase == UploadPhase.BLOBS && blobTotal > 0) {
+                        LinearProgressIndicator(
+                            progress = { blobProgress.toFloat() / blobTotal.coerceAtLeast(1) },
+                            modifier = Modifier.fillMaxWidth().height(4.dp),
+                            color = Coral,
+                            trackColor = c.border,
+                        )
+                    }
+                    if (currentFile.isNotBlank()) {
+                        Text(currentFile, fontSize = 11.sp, color = c.textTertiary,
+                            fontFamily = FontFamily.Monospace, maxLines = 1)
+                    }
+                    Text("请勿退出页面", fontSize = 11.sp, color = c.textTertiary)
+                }
+            }
+        }
+    }
+}

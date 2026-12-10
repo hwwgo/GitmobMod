@@ -1,5 +1,6 @@
 package com.gitmob.android.ui.home
 
+import androidx.compose.runtime.Immutable
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@Immutable
 data class HomeState(
     val user: GHUser? = null,
     val pinnedRepos: List<GHRepo> = emptyList(),

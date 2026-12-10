@@ -216,41 +216,9 @@ enum class ForkSortBy(val displayName: String, val apiValue: String) {
 }
 
 /**
- * 复刻仓库期限筛选
- */
-enum class ForkTimeFilter(val displayName: String, val months: Int) {
-    ONE_MONTH("一个月", 1),
-    SIX_MONTHS("六个月", 6),
-    ONE_YEAR("一年", 12),
-    TWO_YEARS("两年", 24),
-    FIVE_YEARS("五年", 60),
-    ALL("历史", 0);
-}
-
-/**
- * 复刻仓库类型筛选
- */
-enum class ForkTypeFilter(val displayName: String) {
-    ACTIVE("活跃"),
-    INACTIVE("已停用"),
-    NETWORK("网络"),
-    ARCHIVED("存档"),
-    STARRED("主演");
-}
-
-/**
- * 复刻仓库排序方式
- */
-enum class ForkOrderBy(val displayName: String) {
-    RECENTLY_UPDATED("最近更新"),
-    MOST_STARS("最多星级"),
-    OPEN_ISSUES("未解决的问题"),
-    OPEN_PULL_REQUESTS("开放拉取请求");
-}
-
-/**
  * Issue筛选状态
  */
+@Immutable
 data class IssueFilterState(
     val status: IssueStatusFilter = IssueStatusFilter.OPEN,
     val sortBy: IssueSortBy = IssueSortBy.CREATED_DESC,
@@ -282,6 +250,7 @@ enum class IssueSortBy(val displayName: String, val sort: String, val direction:
 /**
  * Discussion筛选状态
  */
+@Immutable
 data class DiscussionFilterState(
     val sortBy: DiscussionSortBy = DiscussionSortBy.UPDATED_DESC,
     val selectedCreator: String? = null,

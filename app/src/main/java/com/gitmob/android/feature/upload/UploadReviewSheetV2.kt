@@ -2,6 +2,8 @@
 
 package com.gitmob.android.feature.upload
 
+import com.gitmob.android.util.formatSizeDecimal
+import com.gitmob.android.ui.common.gmFieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -64,6 +65,34 @@ import com.gitmob.android.ui.theme.Yellow
 
 private val DANGER = Color(0xFFD32F2F)
 
+/** 计划的全量状态计数（与勾选无关），一趟遍历得到 */
+private data class PlanCounts(
+    val new: Int,
+    val modified: Int,
+    val unchanged: Int,
+    val missing: Int,
+    val tooLarge: Int,
+)
+
+private fun countPlan(plan: UploadPlan): PlanCounts {
+    var new = 0
+    var modified = 0
+    var unchanged = 0
+    var missing = 0
+    var tooLarge = 0
+    for (entry in plan.entries) {
+        when (entry.status) {
+            UploadStatus.NEW -> new++
+            UploadStatus.MODIFIED -> modified++
+            UploadStatus.UNCHANGED -> unchanged++
+            UploadStatus.MISSING -> missing++
+            UploadStatus.TOO_LARGE -> tooLarge++
+        }
+    }
+    return PlanCounts(new, modified, unchanged, missing, tooLarge)
+}
+
+
 /**
  * 上传确认面板（覆盖 / 新增 / 未变化 / 缺失 / 超限）。
  *
@@ -90,6 +119,10 @@ fun UploadReviewSheetV2(
     var showDangerConfirm by remember { mutableStateOf(false) }
     var message by remember(plan) { mutableStateOf(defaultCommitMessage(plan, UploadSummary())) }
     var messageEdited by remember(plan) { mutableStateOf(false) }
+
+    // 头部 5 个计数原先各是一次全表遍历（plan.newCount / modifiedCount / …），
+    // 两千个文件时每次重组要扫一万次；这里 remember(plan) 一趟算完
+    val planCounts = remember(plan) { countPlan(plan) }
 
     val ordered = remember(plan) {
         plan.entries.sortedWith(
@@ -171,11 +204,11 @@ fun UploadReviewSheetV2(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 顺序与文件列表一致：新增 → 覆盖 → 删除 → 无变化
-                    SummaryChip("新增", plan.newCount, Green)
-                    SummaryChip("覆盖", plan.modifiedCount, Coral)
-                    if (plan.missingCount > 0) SummaryChip("缺失", plan.missingCount, DANGER)
-                    if (plan.tooLargeCount > 0) SummaryChip("超限", plan.tooLargeCount, DANGER)
-                    SummaryChip("未变化", plan.unchangedCount, c.textSecondary)
+                    SummaryChip("新增", planCounts.new, Green)
+                    SummaryChip("覆盖", planCounts.modified, Coral)
+                    if (planCounts.missing > 0) SummaryChip("缺失", planCounts.missing, DANGER)
+                    if (planCounts.tooLarge > 0) SummaryChip("超限", planCounts.tooLarge, DANGER)
+                    SummaryChip("未变化", planCounts.unchanged, c.textSecondary)
                 }
                 plan.meta?.let { zip ->
                     Spacer(Modifier.height(8.dp))
@@ -188,11 +221,18 @@ fun UploadReviewSheetV2(
                         Text(
                             buildString {
                                 append(zip.sourceName)
-                                append(" · 命中 ${zip.matchPercent}%")
-                                if (zip.strippedLevels > 0 && zip.wrapper != null) {
-                                    append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
+                                if (plan.source.isSnapshot) {
+                                    append(" · 命中 ${zip.matchPercent}%")
+                                    if (zip.strippedLevels > 0 && zip.wrapper != null) {
+                                        append(" · 已剥离 ${zip.strippedLevels} 层「${zip.wrapper}」")
+                                    } else {
+                                        append(" · 未剥离目录")
+                                    }
                                 } else {
-                                    append(" · 未剥离目录")
+                                    // 多选文件：路径由用户直接决定，只报告「已有/新增」两类
+                                    append(" · 仓库已有 ${zip.matchedCount} 个、新增 ")
+                                    append((zip.entryCount - zip.matchedCount).coerceAtLeast(0))
+                                    append(" 个")
                                 }
                                 if (zip.skippedCount > 0) append(" · 已忽略 ${zip.skippedCount} 项")
                             },
@@ -203,7 +243,7 @@ fun UploadReviewSheetV2(
                             Spacer(Modifier.height(6.dp))
                             WarningLine("结构与仓库差异较大（命中 ${zip.matchPercent}%），请逐条核对路径", c)
                         }
-                        if (zip.truncatedTree) {
+                        if (plan.source.isSnapshot && zip.truncatedTree) {
                             Spacer(Modifier.height(6.dp))
                             WarningLine("仓库文件过多，只比对了部分文件；镜像已禁用", c)
                         }
@@ -227,7 +267,7 @@ fun UploadReviewSheetV2(
                     Text("全选待上传", fontSize = 13.sp, color = c.textPrimary)
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "${selected.size}/${stats.selectableCount} 个  ${formatSize(stats.selectedBytes)}",
+                        "${selected.size}/${stats.selectableCount} 个  ${formatSizeDecimal(stats.selectedBytes)}",
                         fontSize = 10.sp, color = c.textTertiary,
                     )
                 }
@@ -257,33 +297,37 @@ fun UploadReviewSheetV2(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${plan.source.sameAsPhrase}（删除缺失文件）",
-                            fontSize = 13.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            when {
-                                !plan.mirrorAvailable -> plan.mirrorBlockReason ?: "当前不可用"
-                                replaceAll -> "将删除 $deleteCount 个仓库文件（可在上方逐条取消）"
-                                else -> "只上传新增与覆盖的文件，其余保持不动"
-                            },
-                            fontSize = 10.sp,
-                            color = if (replaceAll) DANGER else c.textTertiary,
+                // 镜像/清空只对「整份内容快照」（zip / 文件夹）有意义：
+                // 多选文件只是往当前目录补几个文件，不涉及删除，因此不显示这一行
+                if (plan.source.isSnapshot) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${plan.source.sameAsPhrase}（删除缺失文件）",
+                                fontSize = 13.sp, color = c.textPrimary, fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                when {
+                                    !plan.mirrorAvailable -> plan.mirrorBlockReason ?: "当前不可用"
+                                    replaceAll -> "将删除 $deleteCount 个仓库文件（可在上方逐条取消）"
+                                    else -> "只上传新增与覆盖的文件，其余保持不动"
+                                },
+                                fontSize = 10.sp,
+                                color = if (replaceAll) DANGER else c.textTertiary,
+                            )
+                        }
+                        Switch(
+                            checked = replaceAll,
+                            onCheckedChange = { on -> if (!on || plan.mirrorAvailable) applyReplaceAll(on) },
+                            enabled = plan.mirrorAvailable,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = DANGER,
+                                uncheckedThumbColor = c.textTertiary,
+                                uncheckedTrackColor = c.bgItem,
+                            ),
                         )
                     }
-                    Switch(
-                        checked = replaceAll,
-                        onCheckedChange = { on -> if (!on || plan.mirrorAvailable) applyReplaceAll(on) },
-                        enabled = plan.mirrorAvailable,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = DANGER,
-                            uncheckedThumbColor = c.textTertiary,
-                            uncheckedTrackColor = c.bgItem,
-                        ),
-                    )
                 }
 
                 if (replaceAll) {
@@ -310,16 +354,7 @@ fun UploadReviewSheetV2(
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral,
-                        unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem,
-                        unfocusedContainerColor = c.bgItem,
-                        focusedLabelColor = Coral,
-                        unfocusedLabelColor = c.textTertiary,
-                    ),
+                    colors = gmFieldColors(withLabel = true),
                 )
 
                 val onlyDeleting =
@@ -440,7 +475,7 @@ private fun UploadEntryRow(
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(formatSize(entry.sizeBytes), fontSize = 10.sp, color = c.textTertiary)
+            Text(formatSizeDecimal(entry.sizeBytes), fontSize = 10.sp, color = c.textTertiary)
             Text(
                 statusLabel(entry.status, replaceAll, checked),
                 fontSize = 9.sp,

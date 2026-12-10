@@ -24,67 +24,17 @@ fun GmMarkdownWebView(
     onLinkClick: ((String) -> Unit)? = null,
     fontSize: Int = 16,
 ) {
-    val c = LocalGmColors.current
-    val isDarkTheme = c.isDark
-    
+    val isDarkTheme = LocalGmColors.current.isDark
     val htmlContent = remember(markdown, isDarkTheme, fontSize) {
         MarkdownUtils.wrapMarkdownInHtml(markdown, isDarkTheme, fontSize)
     }
-    
-    AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                settings.setSupportZoom(true)
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-                
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean {
-                        val url = request.url.toString()
-                        if (onLinkClick != null) {
-                            onLinkClick(url)
-                        } else {
-                            openUrl(context, url)
-                        }
-                        return true
-                    }
-                }
-                
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
 
-                tag = htmlContent
-                loadDataWithBaseURL(
-                    null,
-                    htmlContent,
-                    "text/html",
-                    "UTF-8",
-                    null
-                )
-            }
-        },
+    AndroidView(
+        factory = { context -> buildWebView(context, htmlContent, onLinkClick, scrollable = false) },
         // 重组时只有 HTML 真的变了才重新加载：
         // 之前每次重组都无条件 loadDataWithBaseURL，父级状态一变整个页面就被重载，滚动会明显掉帧
-        update = { webView ->
-            if (webView.tag != htmlContent) {
-                webView.tag = htmlContent
-                webView.loadDataWithBaseURL(
-                    null,
-                    htmlContent,
-                    "text/html",
-                    "UTF-8",
-                    null
-                )
-            }
-        },
-        modifier = modifier
+        update = { it.reloadIfChanged(htmlContent) },
+        modifier = modifier,
     )
 }
 
@@ -104,46 +54,47 @@ fun GmHtmlWebView(
     onLinkClick: ((String) -> Unit)? = null,
 ) {
     AndroidView(
-        factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                settings.setSupportZoom(true)
-                settings.builtInZoomControls = true
-                settings.displayZoomControls = false
-
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest
-                    ): Boolean {
-                        val url = request.url.toString()
-                        if (onLinkClick != null) {
-                            onLinkClick(url)
-                        } else {
-                            openUrl(context, url)
-                        }
-                        return true
-                    }
-                }
-
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                isVerticalScrollBarEnabled = true
-                isHorizontalScrollBarEnabled = true
-
-                tag = html
-                loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-            }
-        },
-        update = { webView ->
-            if (webView.tag != html) {
-                webView.tag = html
-                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-            }
-        },
-        modifier = modifier
+        factory = { context -> buildWebView(context, html, onLinkClick, scrollable = true) },
+        update = { it.reloadIfChanged(html) },
+        modifier = modifier,
     )
+}
+
+/** 两个 WebView 组件共用的初始化：设置、链接拦截、透明背景、首屏加载 */
+private fun buildWebView(
+    context: Context,
+    html: String,
+    onLinkClick: ((String) -> Unit)?,
+    scrollable: Boolean,
+): WebView = WebView(context).apply {
+    settings.javaScriptEnabled = true
+    settings.loadWithOverviewMode = true
+    settings.useWideViewPort = true
+    settings.setSupportZoom(true)
+    settings.builtInZoomControls = true
+    settings.displayZoomControls = false
+
+    webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            if (onLinkClick != null) onLinkClick(url) else openUrl(context, url)
+            return true
+        }
+    }
+
+    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    isVerticalScrollBarEnabled = scrollable
+    isHorizontalScrollBarEnabled = scrollable
+
+    tag = html
+    loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+}
+
+/** 内容未变就不重载，避免滚动位置被重置 */
+private fun WebView.reloadIfChanged(html: String) {
+    if (tag == html) return
+    tag = html
+    loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
 }
 
 /**

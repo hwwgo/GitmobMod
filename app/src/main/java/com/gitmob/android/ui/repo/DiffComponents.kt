@@ -94,6 +94,8 @@ fun FileDiffSheet(
 ) {
     val scope = rememberCoroutineScope()
     val lines = remember(info.patch) { parsePatch(info.patch) }
+    // 过滤掉 META 行只做一次：原先写在 items() 参数里，每次重组都会重建整个列表
+    val bodyLines = remember(lines) { lines.filter { it.type != DiffLineType.META } }
 
     var showRevertConfirm by remember { mutableStateOf(false) }
 
@@ -223,7 +225,7 @@ fun FileDiffSheet(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    items(lines.filter { it.type != DiffLineType.META }) { dl ->
+                    items(bodyLines) { dl ->
                         when (dl.type) {
                             DiffLineType.HUNK -> {
                                 Row(modifier = Modifier

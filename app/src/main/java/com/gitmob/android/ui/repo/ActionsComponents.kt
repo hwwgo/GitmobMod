@@ -38,7 +38,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.draw.clip
@@ -553,16 +552,7 @@ fun DispatchWorkflowDialog(
                                 expanded = branchExpanded
                             )
                         },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -623,16 +613,7 @@ fun DispatchWorkflowDialog(
                                                     expanded = expanded
                                                 )
                                             },
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedBorderColor = Coral,
-                                                unfocusedBorderColor = c.border,
-                                                focusedTextColor = c.textPrimary,
-                                                unfocusedTextColor = c.textPrimary,
-                                                focusedContainerColor = c.bgItem,
-                                                unfocusedContainerColor = c.bgItem,
-                                                focusedLabelColor = Coral,
-                                                unfocusedLabelColor = c.textTertiary,
-                                            ),
+                                            colors = gmFieldColors(withLabel = true),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -675,16 +656,7 @@ fun DispatchWorkflowDialog(
                                         label = { Text("输入数字") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = Coral,
-                                            unfocusedBorderColor = c.border,
-                                            focusedTextColor = c.textPrimary,
-                                            unfocusedTextColor = c.textPrimary,
-                                            focusedContainerColor = c.bgItem,
-                                            unfocusedContainerColor = c.bgItem,
-                                            focusedLabelColor = Coral,
-                                            unfocusedLabelColor = c.textTertiary,
-                                        ),
+                                        colors = gmFieldColors(withLabel = true),
                                     )
                                 }
                                 else -> {
@@ -694,16 +666,7 @@ fun DispatchWorkflowDialog(
                                         label = { Text("输入值") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = Coral,
-                                            unfocusedBorderColor = c.border,
-                                            focusedTextColor = c.textPrimary,
-                                            unfocusedTextColor = c.textPrimary,
-                                            focusedContainerColor = c.bgItem,
-                                            unfocusedContainerColor = c.bgItem,
-                                            focusedLabelColor = Coral,
-                                            unfocusedLabelColor = c.textTertiary,
-                                        ),
+                                        colors = gmFieldColors(withLabel = true),
                                     )
                                 }
                             }
@@ -1247,28 +1210,24 @@ fun getStatusText(status: String?): String {
     }
 }
 
+/** 运行时间的绝对格式，文件级复用（原先每次调用都新建 DateTimeFormatter） */
+private val RUN_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
 /**
- * 格式化运行时间
+ * 相对时间：刚刚 / N分钟前 / N小时前 / N天前 / yyyy-MM-dd；解析失败时原样返回。
  */
-fun formatTime(createdAt: String): String {
-    return try {
-        val dateTime = OffsetDateTime.parse(createdAt)
-        val now = OffsetDateTime.now()
-        val duration = java.time.Duration.between(dateTime, now)
-        
-        when {
-            duration.toMinutes() < 1 -> "刚刚"
-            duration.toHours() < 1 -> "${duration.toMinutes()}分钟前"
-            duration.toDays() < 1 -> "${duration.toHours()}小时前"
-            duration.toDays() < 7 -> "${duration.toDays()}天前"
-            else -> {
-                val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-                dateTime.format(formatter)
-            }
-        }
-    } catch (e: Exception) {
-        createdAt
+fun formatTime(createdAt: String): String = try {
+    val dateTime = OffsetDateTime.parse(createdAt)
+    val duration = java.time.Duration.between(dateTime, OffsetDateTime.now())
+    when {
+        duration.toMinutes() < 1 -> "刚刚"
+        duration.toHours() < 1 -> "${duration.toMinutes()}分钟前"
+        duration.toDays() < 1 -> "${duration.toHours()}小时前"
+        duration.toDays() < 7 -> "${duration.toDays()}天前"
+        else -> RUN_DATE_FMT.format(dateTime)
     }
+} catch (_: Exception) {
+    createdAt
 }
 
 // ─── 产物分享 ─────────────────────────────────────────────────────────

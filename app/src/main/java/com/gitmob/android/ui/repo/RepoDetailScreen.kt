@@ -2,6 +2,8 @@
 
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.ui.common.FilterButton
+import com.gitmob.android.util.formatSize
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -48,7 +50,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Close
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gitmob.android.feature.upload.FileImporter
 import com.gitmob.android.feature.upload.FolderImporter
 import com.gitmob.android.feature.upload.RepoSnapshot
 import com.gitmob.android.feature.upload.RepoSnapshotLoader
@@ -145,8 +147,6 @@ fun RepoDetailScreen(
     // ── 上传功能状态 ──────────────────────────────────────────────────────────
     var showUploadSourceSheet  by remember { mutableStateOf(false) }
     var showUploadReviewSheet  by remember { mutableStateOf(false) }
-    // 扫描/选取得到的待上传条目（传入 ReviewSheet）
-    var uploadEntries by remember { mutableStateOf<List<UploadFileEntry>>(emptyList()) }
     // 文件夹选择器：等待 FilePickerScreen 返回路径
     var showUploadFolderPicker by remember { mutableStateOf(false) }
     var showUploadFilePicker   by remember { mutableStateOf(false) }
@@ -173,7 +173,6 @@ fun RepoDetailScreen(
             }
             uploadAnalyzing = false
             result.onSuccess { plan ->
-                uploadEntries = emptyList()
                 uploadPlan = plan
                 showUploadReviewSheet = true
             }.onFailure { e ->
@@ -204,6 +203,22 @@ fun RepoDetailScreen(
         analyzeImport("文件夹", "正在分析文件夹结构与仓库差异…") { snapshot ->
             FolderImporter.analyze(
                 folderPath = folderPath,
+                targetDir = repoBase,
+                snapshot = snapshot,
+                options = UploadSettings.options(context),
+            )
+        }
+    }
+
+    /**
+     * 上传多个文件：与文件夹共用同一套新增/覆盖判定。
+     * 区别只在路径——文件直接放到当前目录，不做剥层猜测、不产生缺失项。
+     */
+    fun analyzeFiles(localPaths: List<String>, repoBase: String) {
+        if (localPaths.isEmpty()) return
+        analyzeImport("文件", "正在分析文件与仓库差异…") { snapshot ->
+            FileImporter.analyze(
+                localPaths = localPaths,
                 targetDir = repoBase,
                 snapshot = snapshot,
                 options = UploadSettings.options(context),
@@ -1474,16 +1489,7 @@ fun RepoDetailScreen(
                         singleLine = true,
                         label = { Text("文件夹名称") },
                         placeholder = { Text("docs", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
                     Text(
                         "Git 不支持空目录，将在文件夹内创建 .gitkeep 占位文件；" +
@@ -1606,16 +1612,7 @@ fun RepoDetailScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("新名称") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedTextField(
@@ -1623,16 +1620,7 @@ fun RepoDetailScreen(
                         onValueChange = { commitMsg = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("提交信息") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
                 }
             },
@@ -1831,16 +1819,8 @@ fun RepoDetailScreen(
             rootEnabled = false,
             detectGitRepos = false,
             onConfirm   = { _, files ->
-                val repoBase = state.currentPath
-                uploadPlan = null
-                uploadEntries = files.map { localPath ->
-                    val name      = java.io.File(localPath).name
-                    val repoPath  = if (repoBase.isEmpty()) name else "$repoBase/$name"
-                    val sizeBytes = java.io.File(localPath).length()
-                    UploadFileEntry(localPath, repoPath, sizeBytes)
-                }
-                showUploadFilePicker  = false
-                showUploadReviewSheet = true
+                showUploadFilePicker = false
+                analyzeFiles(files, state.currentPath)
             },
             onDismiss = { showUploadFilePicker = false },
         )
@@ -1881,26 +1861,7 @@ fun RepoDetailScreen(
         )
     }
 
-    // ── 原版上传预览 Sheet（选择文件 / 文件夹时使用）─────────────────────────
-    if (showUploadReviewSheet && uploadPlan == null && uploadEntries.isNotEmpty()) {
-        UploadReviewSheet(
-            allEntries = uploadEntries,
-            existingFiles = state.contents,
-            c          = c,
-            onConfirm  = { selected, message ->
-                showUploadReviewSheet = false
-                vm.uploadFiles(
-                    fileEntries   = selected.map { Pair(it.localPath, it.repoPath) },
-                    commitMessage = message,
-                    onSuccess     = { /* 进度弹窗自己处理 DONE 状态 */ },
-                    onError       = { /* 进度弹窗自己处理 ERROR 状态 */ },
-                )
-            },
-            onDismiss = { showUploadReviewSheet = false },
-        )
-    }
-
-    // ── ZIP 导入预览 Sheet（覆盖/新增/缺失 + 镜像/清空）──────────────────────
+    // ── 上传确认 Sheet（文件 / 文件夹 / ZIP 共用：覆盖、新增、缺失、镜像）──────
     val currentUploadPlan = uploadPlan
     if (showUploadReviewSheet && currentUploadPlan != null) {
         UploadReviewSheetV2(

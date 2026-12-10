@@ -1,5 +1,6 @@
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.ui.common.gmFieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -268,16 +269,7 @@ fun EditFileScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         label = { Text("文件路径") },
                         placeholder = { Text("请输入完整路径，例如：docs/README.md", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
                     
                     Spacer(Modifier.height(8.dp))
@@ -293,16 +285,7 @@ fun EditFileScreen(
                             .padding(16.dp),
                         label = { Text("请输入目标路径") },
                         placeholder = { Text("例如：docs/README.md", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BlueColor,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = BlueColor,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(accent = BlueColor, withLabel = true),
                     )
                 }
             }
@@ -353,16 +336,7 @@ fun EditFileScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         label = { Text("子模块路径") },
                         placeholder = { Text("例如：libs/okhttp", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
                     
                     Spacer(Modifier.height(8.dp))
@@ -377,16 +351,7 @@ fun EditFileScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         label = { Text("请输入仓库 URL") },
                         placeholder = { Text("例如：https://github.com/square/okhttp.git", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Green,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Green,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(accent = Green, withLabel = true),
                     )
                     
                     Spacer(Modifier.height(8.dp))
@@ -441,16 +406,7 @@ fun EditFileScreen(
                             .padding(16.dp),
                         label = { Text("请输入 Commit SHA") },
                         placeholder = { Text("例如：a1b2c3d4e5f6...", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Green,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = Coral,
-                            unfocusedTextColor = Coral,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Green,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(accent = Green, text = Coral, withLabel = true),
                     )
                 }
             }
@@ -471,16 +427,7 @@ fun EditFileScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         label = { Text("文件路径") },
                         placeholder = { Text("请输入完整路径，例如：docs/README.md", color = c.textTertiary) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Coral,
-                            unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary,
-                            unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem,
-                            unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = Coral,
-                            unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(withLabel = true),
                     )
 
                     // Sora Editor 替代 BasicTextField + verticalScroll 方案

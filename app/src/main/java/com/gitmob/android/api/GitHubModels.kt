@@ -271,6 +271,7 @@ data class GHUpdateBranchResponse(
 )
 
 /** PR 筛选状态 */
+@Immutable
 data class PRFilterState(
     val status: PRStatusFilter = PRStatusFilter.OPEN,
     val sortBy: PRSortBy = PRSortBy.CREATED_DESC,

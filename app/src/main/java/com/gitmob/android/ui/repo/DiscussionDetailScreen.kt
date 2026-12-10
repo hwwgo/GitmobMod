@@ -454,12 +454,7 @@ private fun EditDiscussionBodyDialog(
                 label = { Text("描述") },
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 minLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -536,12 +531,7 @@ private fun DiscussionCommentInputDialog(
                 label = { Text("评论") },
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 minLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -606,12 +596,7 @@ private fun EditDiscussionCommentDialog(
                 label = { Text("评论内容") },
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 minLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = c.bgDeep,
-                    unfocusedContainerColor = c.bgDeep,
-                    focusedBorderColor = Coral,
-                    unfocusedBorderColor = c.border,
-                ),
+                colors = gmFieldColors(container = c.bgDeep),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1253,60 +1238,6 @@ private fun EditHistoryItem(
     }
 }
 
-/**
- * 编辑历史内容组件
- */
-@Composable
-private fun EditHistoryContent(
-    title: String,
-    createdAt: String?,
-    updatedAt: String?,
-    c: GmColors,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            title,
-            fontSize = 14.sp,
-            color = c.textSecondary,
-            fontWeight = FontWeight.Medium
-        )
-        
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    "创建时间",
-                    fontSize = 11.sp,
-                    color = c.textTertiary
-                )
-                Text(
-                    createdAt?.let { formatDate(it) } ?: "-",
-                    fontSize = 13.sp,
-                    color = c.textPrimary
-                )
-            }
-            
-            if (updatedAt != null && updatedAt != createdAt) {
-                Column {
-                    Text(
-                        "最后编辑",
-                        fontSize = 11.sp,
-                        color = c.textTertiary
-                    )
-                    Text(
-                        formatDate(updatedAt),
-                        fontSize = 13.sp,
-                        color = Coral
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * 已编辑按钮组件

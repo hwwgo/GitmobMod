@@ -2,6 +2,7 @@
 
 package com.gitmob.android.ui.repo
 
+import com.gitmob.android.util.formatSize
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -37,7 +38,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Checkbox
 import kotlinx.coroutines.launch
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
@@ -289,16 +289,7 @@ private fun CreateReleaseDialog(
     var draft      by remember { mutableStateOf(false) }
     var prerelease by remember { mutableStateOf(false) }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor   = Coral,
-        unfocusedBorderColor = c.border,
-        focusedTextColor     = c.textPrimary,
-        unfocusedTextColor   = c.textPrimary,
-        focusedContainerColor   = c.bgItem,
-        unfocusedContainerColor = c.bgItem,
-        focusedLabelColor    = Coral,
-        unfocusedLabelColor  = c.textTertiary,
-    )
+    val fieldColors = gmFieldColors(withLabel = true)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -407,16 +398,7 @@ private fun EditReleaseDialog(
     var draft      by remember { mutableStateOf(release.draft) }
     var prerelease by remember { mutableStateOf(release.prerelease) }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor   = Coral,
-        unfocusedBorderColor = c.border,
-        focusedTextColor     = c.textPrimary,
-        unfocusedTextColor   = c.textPrimary,
-        focusedContainerColor   = c.bgItem,
-        unfocusedContainerColor = c.bgItem,
-        focusedLabelColor    = Coral,
-        unfocusedLabelColor  = c.textTertiary,
-    )
+    val fieldColors = gmFieldColors(withLabel = true)
 
     AlertDialog(
         onDismissRequest = onDismiss,

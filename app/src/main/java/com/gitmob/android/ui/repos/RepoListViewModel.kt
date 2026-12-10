@@ -58,10 +58,15 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
     // 用于跟踪当前加载的"版本"
     private var currentLoadId = 0
 
-    /** filteredRepos：语言筛选模式下 repos 已是 Search API 结果，只做类型/排序过滤 */
-    val filteredRepos = _state.map { s ->
-        filterAndSortRepos(s.repos, s.filterState)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    /**
+     * filteredRepos：语言筛选模式下 repos 已是 Search API 结果，只做类型/排序过滤。
+     * 先对 (repos, filterState) 去重再过滤：loading/toast 等无关字段变化时不再重排整个列表。
+     */
+    val filteredRepos = _state
+        .map { it.repos to it.filterState }
+        .distinctUntilChanged()
+        .map { (repos, filter) -> filterAndSortRepos(repos, filter) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
         viewModelScope.launch {
@@ -400,7 +405,8 @@ class RepoListViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private fun thumbUrl(url: String?): String? {
+/** 头像统一取 40px 缩略图（列表与 VM 共用，原先两份实现） */
+internal fun thumbUrl(url: String?): String? {
     if (url.isNullOrBlank()) return url
     return if (url.contains("?")) "$url&s=40" else "$url?s=40"
 }

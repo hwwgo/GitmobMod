@@ -8,6 +8,80 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.gitmob.android.auth.ThemeMode
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+
+/** 动态主题色系——随浅/深模式切换，通过 LocalGmColors 提供给所有屏幕（偏蓝的蓝紫 Material 3） */
+@Stable
+data class GmColors(
+    val bgDeep: Color,
+    val bgCard: Color,
+    val bgItem: Color,
+    val bgActive: Color,
+    val border: Color,
+    val border2: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val isDark: Boolean,
+)
+
+val darkGmColors = GmColors(
+    bgDeep      = Color(0xFF0B0F1A),
+    bgCard      = Color(0xFF121725),
+    bgItem      = Color(0xFF1A2133),
+    bgActive    = Color(0xFF232D45),
+    border      = Color(0xFF2C3849),
+    border2     = Color(0xFF3E4E66),
+    textPrimary   = Color(0xFFE9EEF9),
+    textSecondary = Color(0xFFB5C1D4),
+    textTertiary  = Color(0xFF8593A8),
+    isDark        = true,
+)
+
+val lightGmColors = GmColors(
+    bgDeep      = Color(0xFFF5F8FE),
+    bgCard      = Color(0xFFFFFFFF),
+    bgItem      = Color(0xFFEDF3FC),
+    bgActive    = Color(0xFFE2EAF8),
+    border      = Color(0xFFD7E1EF),
+    border2     = Color(0xFFC0CDE2),
+    textPrimary   = Color(0xFF151A24),
+    textSecondary = Color(0xFF46536A),
+    textTertiary  = Color(0xFF74839B),
+    isDark        = false,
+)
+
+val LocalGmColors = compositionLocalOf { darkGmColors }
+
+// ─── 原 Color.kt ───────────────────────────────────────
+
+// 主色：偏蓝的蓝紫（色相 ~222°，比 2.0 的 #8879F2 更蓝、紫味更少）
+// 深色模式下过深的紫色会显得压抑，这里统一调浅一档，观感更轻盈
+val Coral      = Color(0xFF6B93F5)
+val CoralDim   = Color(0x296B93F5)
+
+// 中性色（BgDeep/BgCard/border/text* 等）统一由 theme/GmColors.kt 的 GmColors 提供，
+// 支持浅色模式随 LocalGmColors 切换，这里不再重复定义。
+
+// 辅助色统一在同一蓝色系（不再五颜六色），整体同样调浅
+val Green      = Color(0xFF74C0F0)
+val GreenDim   = Color(0x1F74C0F0)
+val Yellow     = Color(0xFFA5C2FA)
+val YellowDim  = Color(0x1FA5C2FA)
+val BlueColor  = Color(0xFF8FCCFF)
+val BlueDim    = Color(0x1F8FCCFF)
+val PurpleColor = Color(0xFFC6D6FF)
+val PurpleDim  = Color(0x1FC6D6FF)
+
+// 仅错误/删除保留红色
+val RedColor   = Color(0xFFF87171)
+val RedDim     = Color(0x1FF87171)
 
 private val DarkColorScheme = darkColorScheme(
     primary          = Coral,
@@ -122,3 +196,45 @@ fun GitMobTheme(
         }
     }
 }
+
+// ─── 原 Type.kt ───────────────────────────────────────
+
+val Typography = Typography(
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
+    ),
+)

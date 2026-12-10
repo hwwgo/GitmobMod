@@ -1,5 +1,7 @@
 package com.gitmob.android.ui.filepicker
 
+import com.gitmob.android.util.formatSizeCompact
+import com.gitmob.android.ui.common.gmFieldColors
 import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -34,6 +36,7 @@ import com.gitmob.android.ui.common.GmDivider
 import com.gitmob.android.ui.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
+import android.content.Context
 
 // ─── 数据类 ───────────────────────────────────────────────────────────────────
 
@@ -78,13 +81,6 @@ enum class SortOrder { ASCENDING, DESCENDING }
 private fun isPrivilegedPath(path: String) =
     path.startsWith("/data") || path.startsWith("/system") ||
     path == "/"              || path.startsWith("/proc")   || path.startsWith("/dev")
-
-/** 与参考截图一致：29.17M / 3.90M / 46.98K */
-private fun formatSize(bytes: Long) = when {
-    bytes >= 1024L * 1024 -> String.format(java.util.Locale.US, "%.2fM", bytes / 1024.0 / 1024.0)
-    bytes >= 1024L        -> String.format(java.util.Locale.US, "%.2fK", bytes / 1024.0)
-    else                  -> "${bytes}B"
-}
 
 /**
  * 最后修改时间：与参考截图一致，固定「yy-MM-dd HH:mm」（25-09-02 16:45）。
@@ -398,11 +394,7 @@ fun FilePickerScreen(
                     value = newDirName, onValueChange = { newDirName = it },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("文件夹名称", color = c.textTertiary) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accentColor, unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                    ),
+                    colors = gmFieldColors(accent = accentColor),
                 )
             },
             confirmButton = {
@@ -442,12 +434,7 @@ fun FilePickerScreen(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(bookmarkEntry!!.name, color = c.textTertiary) },
                     label = { Text("书签名称") },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accentColor, unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                        focusedLabelColor = accentColor, unfocusedLabelColor = c.textTertiary,
-                    ),
+                    colors = gmFieldColors(accent = accentColor, withLabel = true),
                 )
             },
             confirmButton = {
@@ -485,12 +472,7 @@ fun FilePickerScreen(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(renameEntry!!.name, color = c.textTertiary) },
                     label = { Text("新名称") },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accentColor, unfocusedBorderColor = c.border,
-                        focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                        focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                        focusedLabelColor = accentColor, unfocusedLabelColor = c.textTertiary,
-                    ),
+                    colors = gmFieldColors(accent = accentColor, withLabel = true),
                 )
             },
             confirmButton = {
@@ -748,24 +730,14 @@ fun FilePickerScreen(
                         value = editBookmarkLabel, onValueChange = { editBookmarkLabel = it },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("书签名称") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor, unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = accentColor, unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(accent = accentColor, withLabel = true),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = editBookmarkPath, onValueChange = { editBookmarkPath = it },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("路径") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor, unfocusedBorderColor = c.border,
-                            focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary,
-                            focusedContainerColor = c.bgItem, unfocusedContainerColor = c.bgItem,
-                            focusedLabelColor = accentColor, unfocusedLabelColor = c.textTertiary,
-                        ),
+                        colors = gmFieldColors(accent = accentColor, withLabel = true),
                     )
                 }
             },
@@ -1337,7 +1309,7 @@ private fun FileEntryRow(
                     append(formatModifiedTime(entry.lastModified))
                     if (!entry.isDir && entry.size > 0L) {
                         if (isNotEmpty()) append("  ")
-                        append(formatSize(entry.size))
+                        append(formatSizeCompact(entry.size))
                     }
                 }
             }
@@ -1376,4 +1348,47 @@ private fun FileEntryRow(
             }
         }
     }
+}
+
+// ─── 原 PickerPrefs.kt ───────────────────────────────────────
+
+/**
+ * 文件选择器的默认排序偏好。
+ *
+ * 用户在排序面板勾选“设为默认排序”后，之后打开任何选择器都会沿用该排序。
+ */
+object PickerPrefs {
+
+    private const val PREFS = "gitmob_picker_prefs"
+    private const val KEY_SORT_TYPE = "sort_type"
+    private const val KEY_SORT_ORDER = "sort_order"
+
+    fun sortTypeOrNull(context: Context): Int? {
+        val value = prefs(context).getInt(KEY_SORT_TYPE, -1)
+        return if (value in SortType.entries.indices) value else null
+    }
+
+    fun sortOrderOrNull(context: Context): Int {
+        val value = prefs(context).getInt(KEY_SORT_ORDER, SortOrder.ASCENDING.ordinal)
+        return if (value in SortOrder.entries.indices) value else SortOrder.ASCENDING.ordinal
+    }
+
+    fun hasDefault(context: Context): Boolean = sortTypeOrNull(context) != null
+
+    fun save(context: Context, type: SortType, order: SortOrder) {
+        prefs(context).edit()
+            .putInt(KEY_SORT_TYPE, type.ordinal)
+            .putInt(KEY_SORT_ORDER, order.ordinal)
+            .apply()
+    }
+
+    fun clear(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_SORT_TYPE)
+            .remove(KEY_SORT_ORDER)
+            .apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

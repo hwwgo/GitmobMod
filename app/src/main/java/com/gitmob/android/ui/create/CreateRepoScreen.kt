@@ -1,5 +1,6 @@
 package com.gitmob.android.ui.create
 
+import com.gitmob.android.ui.common.gmFieldColors
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -127,14 +128,7 @@ fun CreateRepoScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral,
-                        unfocusedBorderColor = c.border,
-                        focusedContainerColor = c.bgCard,
-                        unfocusedContainerColor = c.bgCard,
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                    ),
+                    colors = gmFieldColors(container = c.bgCard),
                 )
             }
 
@@ -148,14 +142,7 @@ fun CreateRepoScreen(
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral,
-                        unfocusedBorderColor = c.border,
-                        focusedContainerColor = c.bgCard,
-                        unfocusedContainerColor = c.bgCard,
-                        focusedTextColor = c.textPrimary,
-                        unfocusedTextColor = c.textPrimary,
-                    ),
+                    colors = gmFieldColors(container = c.bgCard),
                 )
             }
 

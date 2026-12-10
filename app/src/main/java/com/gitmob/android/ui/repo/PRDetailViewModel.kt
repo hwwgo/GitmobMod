@@ -1,5 +1,6 @@
 package com.gitmob.android.ui.repo
 
+import androidx.compose.runtime.Immutable
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -14,6 +15,7 @@ import com.gitmob.android.util.LogManager
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+@Immutable
 data class PRDetailState(
     val pr: GHPullRequest? = null,
     val reviews: List<GHReview> = emptyList(),

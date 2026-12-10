@@ -90,6 +90,15 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         loadAll()
     }
 
+    /** 统一操作包装：失败时把「前缀：错误信息」写入 toast；成功逻辑写在 block 内 */
+    private fun op(failPrefix: String, block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            _state.update { it.copy(toast = "$failPrefix：${e.message}") }
+        }
+    }
+
     private fun loadOrgs() = viewModelScope.launch {
         try {
             val orgs = repository.getUserOrgs()
@@ -104,8 +113,11 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
             _state.update { it.copy(loading = true, error = null) }
             try {
                 // ── 只加载"文件 Tab"必需的内容（任务二：懒加载） ──────────────
-                val r        = repository.getRepo(owner, currentRepoName, forceRefresh)
-                val branches = repository.getBranches(owner, currentRepoName, forceRefresh)
+                // 仓库详情与分支列表互不依赖，并行请求，首屏少等一个 RTT
+                val repoDeferred     = async { repository.getRepo(owner, currentRepoName, forceRefresh) }
+                val branchesDeferred = async { repository.getBranches(owner, currentRepoName, forceRefresh) }
+                val r        = repoDeferred.await()
+                val branches = branchesDeferred.await()
                 val currentTab = _state.value.tab
                 val validTab = ensureValidTabIndex(r, currentTab)
                 _state.update {
@@ -277,13 +289,9 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     /**
      * 删除讨论
      */
-    fun deleteDiscussion(discussionNumber: Int) = viewModelScope.launch {
-        try {
-            _state.update { it.copy(discussions = it.discussions.filter { d -> d.number != discussionNumber }, toast = "已删除讨论 #$discussionNumber") }
-            // TODO: 实际的删除API调用需要使用GraphQL
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "删除失败：${e.message}") }
-        }
+    fun deleteDiscussion(discussionNumber: Int) = op("删除失败") {
+        _state.update { it.copy(discussions = it.discussions.filter { d -> d.number != discussionNumber }, toast = "已删除讨论 #$discussionNumber") }
+        // TODO: 实际的删除API调用需要使用GraphQL
     }
 
 
@@ -906,16 +914,12 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         }
     }
 
-    fun deleteIssue(issueNumber: Int) = viewModelScope.launch {
-        try {
-            val success = repository.deleteIssue(owner, currentRepoName, issueNumber)
-            if (success) {
-                _state.update { it.copy(issues = it.issues.filter { issue -> issue.number != issueNumber }, toast = "已删除 Issue #$issueNumber") }
-            } else {
-                _state.update { it.copy(toast = "删除失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "删除失败：${e.message}") }
+    fun deleteIssue(issueNumber: Int) = op("删除失败") {
+        val success = repository.deleteIssue(owner, currentRepoName, issueNumber)
+        if (success) {
+            _state.update { it.copy(issues = it.issues.filter { issue -> issue.number != issueNumber }, toast = "已删除 Issue #$issueNumber") }
+        } else {
+            _state.update { it.copy(toast = "删除失败") }
         }
     }
 
@@ -989,17 +993,13 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
     /**
      * 创建新的Issue
      */
-    fun createIssue(title: String, body: String) = viewModelScope.launch {
-        try {
-            val newIssue = repository.createIssue(owner, currentRepoName, title, body.ifBlank { null })
-            _state.update {
-                it.copy(
-                    issues = listOf(newIssue) + it.issues,
-                    toast = "Issue创建成功"
-                )
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "创建失败：${e.message}") }
+    fun createIssue(title: String, body: String) = op("创建失败") {
+        val newIssue = repository.createIssue(owner, currentRepoName, title, body.ifBlank { null })
+        _state.update {
+            it.copy(
+                issues = listOf(newIssue) + it.issues,
+                toast = "Issue创建成功"
+            )
         }
     }
 
@@ -1041,26 +1041,18 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
 
     fun setTab(t: Int) = _state.update { it.copy(tab = t) }
 
-    fun renameRepo(newName: String, onSuccess: () -> Unit) = viewModelScope.launch {
-        try {
-            val currentRepoName = _state.value.currentRepoName
-            val updated = repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(name = newName))
-            _state.update { it.copy(repo = updated, currentRepoName = newName, toast = "已重命名为 $newName") }
-            onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "重命名失败：${e.message}") }
-        }
+    fun renameRepo(newName: String, onSuccess: () -> Unit) = op("重命名失败") {
+        val currentRepoName = _state.value.currentRepoName
+        val updated = repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(name = newName))
+        _state.update { it.copy(repo = updated, currentRepoName = newName, toast = "已重命名为 $newName") }
+        onSuccess()
     }
 
-    fun editRepo(desc: String, website: String, topics: List<String>) = viewModelScope.launch {
-        try {
-            repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(description = desc, homepage = website))
-            repository.replaceTopics(owner, currentRepoName, topics)
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            _state.update { it.copy(repo = updated, toast = "已更新仓库信息") }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "更新失败：${e.message}") }
-        }
+    fun editRepo(desc: String, website: String, topics: List<String>) = op("更新失败") {
+        repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(description = desc, homepage = website))
+        repository.replaceTopics(owner, currentRepoName, topics)
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        _state.update { it.copy(repo = updated, toast = "已更新仓库信息") }
     }
 
     /**
@@ -1081,161 +1073,117 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         return if (currentTab >= tabCount) 0 else currentTab
     }
 
-    fun toggleIssues(enable: Boolean) = viewModelScope.launch {
-        try {
-            repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(hasIssues = enable))
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            val currentTab = _state.value.tab
-            val validTab = ensureValidTabIndex(updated, currentTab)
-            _state.update {
-                it.copy(
-                    repo = updated,
-                    tab = validTab,
-                    toast = if (enable) "已打开议题功能" else "已关闭议题功能",
-                )
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "更新失败：${e.message}") }
+    fun toggleIssues(enable: Boolean) = op("更新失败") {
+        repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(hasIssues = enable))
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        val currentTab = _state.value.tab
+        val validTab = ensureValidTabIndex(updated, currentTab)
+        _state.update {
+            it.copy(
+                repo = updated,
+                tab = validTab,
+                toast = if (enable) "已打开议题功能" else "已关闭议题功能",
+            )
         }
     }
 
-    fun toggleDiscussions(enable: Boolean) = viewModelScope.launch {
-        try {
-            repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(hasDiscussions = enable))
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            val currentTab = _state.value.tab
-            val validTab = ensureValidTabIndex(updated, currentTab)
-            _state.update {
-                it.copy(
-                    repo = updated,
-                    tab = validTab,
-                    toast = if (enable) "已打开讨论功能" else "已关闭讨论功能",
-                )
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "更新失败：${e.message}") }
+    fun toggleDiscussions(enable: Boolean) = op("更新失败") {
+        repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(hasDiscussions = enable))
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        val currentTab = _state.value.tab
+        val validTab = ensureValidTabIndex(updated, currentTab)
+        _state.update {
+            it.copy(
+                repo = updated,
+                tab = validTab,
+                toast = if (enable) "已打开讨论功能" else "已关闭讨论功能",
+            )
         }
     }
 
-    fun updateVisibility(makePrivate: Boolean) = viewModelScope.launch {
-        try {
-            repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(private = makePrivate))
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            _state.update {
-                it.copy(
-                    repo = updated,
-                    toast = if (makePrivate) "已设置为私有仓库" else "已设置为公开仓库",
-                )
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "更新可见性失败：${e.message}") }
+    fun updateVisibility(makePrivate: Boolean) = op("更新可见性失败") {
+        repository.updateRepo(owner, currentRepoName, GHUpdateRepoRequest(private = makePrivate))
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        _state.update {
+            it.copy(
+                repo = updated,
+                toast = if (makePrivate) "已设置为私有仓库" else "已设置为公开仓库",
+            )
         }
     }
 
-    fun deleteRepo(onSuccess: () -> Unit) = viewModelScope.launch {
-        try {
-            repository.deleteRepo(owner, currentRepoName)
-            _state.update { it.copy(toast = "已删除仓库 $currentRepoName") }
-            onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "删除失败：${e.message}") }
-        }
+    fun deleteRepo(onSuccess: () -> Unit) = op("删除失败") {
+        repository.deleteRepo(owner, currentRepoName)
+        _state.update { it.copy(toast = "已删除仓库 $currentRepoName") }
+        onSuccess()
     }
 
-    fun transferRepo(targetOwner: String, newName: String?, onSuccess: () -> Unit) = viewModelScope.launch {
-        try {
-            repository.transferRepo(owner, currentRepoName, newOwner = targetOwner, newName = newName)
-            _state.update {
-                it.copy(
-                    toast = if (newName.isNullOrBlank())
-                        "已发起转移到 $targetOwner"
-                    else
-                        "已发起转移到 $targetOwner/$newName",
-                )
-            }
-            onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "转移失败：${e.message}") }
+    fun transferRepo(targetOwner: String, newName: String?, onSuccess: () -> Unit) = op("转移失败") {
+        repository.transferRepo(owner, currentRepoName, newOwner = targetOwner, newName = newName)
+        _state.update {
+            it.copy(
+                toast = if (newName.isNullOrBlank())
+                    "已发起转移到 $targetOwner"
+                else
+                    "已发起转移到 $targetOwner/$newName",
+            )
         }
+        onSuccess()
     }
 
-    fun archiveRepo(onSuccess: () -> Unit) = viewModelScope.launch {
-        try {
-            repository.archiveRepo(owner, currentRepoName)
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            _state.update {
-                it.copy(
-                    repo = updated,
-                    toast = "已归档仓库 $currentRepoName",
-                )
-            }
-            onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "归档失败：${e.message}") }
+    fun archiveRepo(onSuccess: () -> Unit) = op("归档失败") {
+        repository.archiveRepo(owner, currentRepoName)
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        _state.update {
+            it.copy(
+                repo = updated,
+                toast = "已归档仓库 $currentRepoName",
+            )
         }
+        onSuccess()
     }
 
-    fun unarchiveRepo(onSuccess: () -> Unit) = viewModelScope.launch {
-        try {
-            repository.unarchiveRepo(owner, currentRepoName)
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            _state.update {
-                it.copy(
-                    repo = updated,
-                    toast = "已取消归档仓库 $currentRepoName",
-                )
-            }
-            onSuccess()
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "取消归档失败：${e.message}") }
+    fun unarchiveRepo(onSuccess: () -> Unit) = op("取消归档失败") {
+        repository.unarchiveRepo(owner, currentRepoName)
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        _state.update {
+            it.copy(
+                repo = updated,
+                toast = "已取消归档仓库 $currentRepoName",
+            )
         }
+        onSuccess()
     }
 
-    fun createBranch(name: String) = viewModelScope.launch {
-        try {
-            val sha = _state.value.branches.find { it.name == _state.value.currentBranch }?.commit?.sha ?: return@launch
-            repository.createBranch(owner, currentRepoName, name, sha)
-            val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
-            _state.update { it.copy(branches = branches, toast = "已创建分支 $name") }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "创建失败：${e.message}") }
-        }
+    fun createBranch(name: String) = op("创建失败") {
+        val sha = _state.value.branches.find { it.name == _state.value.currentBranch }?.commit?.sha ?: return@op
+        repository.createBranch(owner, currentRepoName, name, sha)
+        val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
+        _state.update { it.copy(branches = branches, toast = "已创建分支 $name") }
     }
 
-    fun deleteBranch(branch: String) = viewModelScope.launch {
-        try {
-            repository.deleteBranch(owner, currentRepoName, branch)
-            val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
-            val filteredBranches = branches.filter { it.name != branch }
-            val currentBranch = if (_state.value.currentBranch == branch) {
-                filteredBranches.firstOrNull()?.name ?: _state.value.currentBranch
-            } else _state.value.currentBranch
-            _state.update { it.copy(branches = filteredBranches, currentBranch = currentBranch, toast = "已删除分支 $branch") }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "删除失败：${e.message}") }
-        }
+    fun deleteBranch(branch: String) = op("删除失败") {
+        repository.deleteBranch(owner, currentRepoName, branch)
+        val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
+        val filteredBranches = branches.filter { it.name != branch }
+        val currentBranch = if (_state.value.currentBranch == branch) {
+            filteredBranches.firstOrNull()?.name ?: _state.value.currentBranch
+        } else _state.value.currentBranch
+        _state.update { it.copy(branches = filteredBranches, currentBranch = currentBranch, toast = "已删除分支 $branch") }
     }
 
-    fun renameBranch(oldName: String, newName: String) = viewModelScope.launch {
-        try {
-            repository.renameBranch(owner, currentRepoName, oldName, newName)
-            val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
-            val filteredBranches = branches.filter { it.name != oldName }
-            val currentBranch = if (_state.value.currentBranch == oldName) newName else _state.value.currentBranch
-            _state.update { it.copy(branches = filteredBranches, currentBranch = currentBranch, toast = "已重命名为 $newName") }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "重命名失败：${e.message}") }
-        }
+    fun renameBranch(oldName: String, newName: String) = op("重命名失败") {
+        repository.renameBranch(owner, currentRepoName, oldName, newName)
+        val branches = repository.getBranches(owner, currentRepoName, forceRefresh = true)
+        val filteredBranches = branches.filter { it.name != oldName }
+        val currentBranch = if (_state.value.currentBranch == oldName) newName else _state.value.currentBranch
+        _state.update { it.copy(branches = filteredBranches, currentBranch = currentBranch, toast = "已重命名为 $newName") }
     }
 
-    fun setDefaultBranch(branch: String) = viewModelScope.launch {
-        try {
-            repository.updateRepo(owner, currentRepoName, com.gitmob.android.api.GHUpdateRepoRequest(defaultBranch = branch))
-            val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
-            _state.update { it.copy(repo = updated, currentBranch = branch, toast = "默认分支已设为 $branch") }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "设置失败：${e.message}") }
-        }
+    fun setDefaultBranch(branch: String) = op("设置失败") {
+        repository.updateRepo(owner, currentRepoName, com.gitmob.android.api.GHUpdateRepoRequest(defaultBranch = branch))
+        val updated = repository.getRepo(owner, currentRepoName, forceRefresh = true)
+        _state.update { it.copy(repo = updated, currentBranch = branch, toast = "默认分支已设为 $branch") }
     }
 
     fun loadCommitDetail(sha: String) = viewModelScope.launch {
@@ -2002,33 +1950,25 @@ class RepoDetailViewModel(app: Application, savedStateHandle: SavedStateHandle) 
         }
     }
 
-    fun rerunWorkflow(runId: Long) = viewModelScope.launch {
-        try {
-            val success = repository.rerunWorkflow(owner, currentRepoName, runId)
-            if (success) {
-                _state.update { it.copy(toast = "已重新运行") }
-                kotlinx.coroutines.delay(2000)
-                loadWorkflowRuns()
-            } else {
-                _state.update { it.copy(toast = "重新运行失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "重新运行失败：${e.message}") }
+    fun rerunWorkflow(runId: Long) = op("重新运行失败") {
+        val success = repository.rerunWorkflow(owner, currentRepoName, runId)
+        if (success) {
+            _state.update { it.copy(toast = "已重新运行") }
+            kotlinx.coroutines.delay(2000)
+            loadWorkflowRuns()
+        } else {
+            _state.update { it.copy(toast = "重新运行失败") }
         }
     }
 
-    fun cancelWorkflow(runId: Long) = viewModelScope.launch {
-        try {
-            val success = repository.cancelWorkflow(owner, currentRepoName, runId)
-            if (success) {
-                _state.update { it.copy(toast = "已取消") }
-                kotlinx.coroutines.delay(2000)
-                loadWorkflowRuns()
-            } else {
-                _state.update { it.copy(toast = "取消失败") }
-            }
-        } catch (e: Exception) {
-            _state.update { it.copy(toast = "取消失败：${e.message}") }
+    fun cancelWorkflow(runId: Long) = op("取消失败") {
+        val success = repository.cancelWorkflow(owner, currentRepoName, runId)
+        if (success) {
+            _state.update { it.copy(toast = "已取消") }
+            kotlinx.coroutines.delay(2000)
+            loadWorkflowRuns()
+        } else {
+            _state.update { it.copy(toast = "取消失败") }
         }
     }
 

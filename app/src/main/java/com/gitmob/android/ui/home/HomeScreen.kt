@@ -165,7 +165,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                items(state.pinnedRepos) { repo ->
+                                items(state.pinnedRepos, key = { it.fullName }) { repo ->
                                     PinnedRepoCard(repo, c) { onRepoClick(repo.owner.login, repo.name) }
                                 }
                             }
